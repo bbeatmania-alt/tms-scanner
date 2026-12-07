@@ -1,0 +1,230 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<meta name="theme-color" content="#1565c0">
+<title>TMS 條碼掃描</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;font-family:"Noto Sans TC","Microsoft JhengHei",sans-serif;background:#eef1f5;color:#1b2430;-webkit-user-select:none;user-select:none}
+header{background:#1565c0;color:#fff;padding:10px 16px;display:flex;justify-content:space-between;align-items:center}
+header h1{font-size:20px;margin:0}
+header button{background:rgba(255,255,255,.2);color:#fff;border:0;border-radius:8px;padding:8px 14px;font-size:15px}
+main{display:grid;grid-template-columns:1fr 1fr;gap:12px;padding:12px}
+@media (max-width:760px){main{grid-template-columns:1fr}}
+.card{background:#fff;border-radius:12px;padding:12px;box-shadow:0 1px 4px rgba(0,0,0,.12)}
+#camWrap{position:relative;background:#000;border-radius:10px;overflow:hidden;aspect-ratio:4/3}
+video{width:100%;height:100%;object-fit:cover}
+#aim{position:absolute;left:8%;right:8%;top:38%;height:24%;border:3px solid #ffeb3b;border-radius:8px;pointer-events:none}
+#camMsg{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;color:#fff;text-align:center;padding:20px;font-size:17px}
+.row{display:flex;gap:8px;margin-top:10px;flex-wrap:wrap}
+.btn{flex:1;min-width:110px;border:0;border-radius:10px;padding:14px 10px;font-size:17px;font-weight:600;color:#fff;background:#1565c0}
+.btn.sec{background:#607d8b}.btn.ok{background:#2e7d32}.btn.warn{background:#c62828}
+.field{display:flex;align-items:center;gap:8px;margin-bottom:10px;padding:6px;border-radius:10px;border:3px solid transparent}
+.field.active{border-color:#ffeb3b;background:#fffde7}
+.field label{width:62px;font-weight:700;font-size:18px}
+.field input{flex:1;font-size:22px;padding:10px;border:1px solid #b0bec5;border-radius:8px;min-width:0;-webkit-user-select:text;user-select:text}
+.field .x{background:#eceff1;border:0;border-radius:8px;padding:10px 12px;font-size:16px}
+h3{margin:4px 0 8px;font-size:16px;color:#455a64}
+#chips{display:flex;flex-wrap:wrap;gap:8px;min-height:44px}
+.chip{background:#e3f2fd;border:1px solid #90caf9;border-radius:20px;padding:8px 14px;font-size:17px}
+.chip.used{background:#e8f5e9;border-color:#a5d6a7}
+#toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:#323232;color:#fff;padding:12px 22px;border-radius:24px;font-size:17px;opacity:0;transition:opacity .25s;pointer-events:none;z-index:9}
+#toast.show{opacity:1}
+dialog{border:0;border-radius:14px;padding:16px;width:min(560px,94vw)}
+dialog textarea{width:100%;height:210px;font-family:monospace;font-size:14px}
+small{color:#607d8b}
+</style>
+</head>
+<body>
+<header><h1>TMS 條碼掃描</h1><button id="btnSet">設定</button></header>
+<main>
+  <section class="card">
+    <div id="camWrap"><video id="v" playsinline muted></video><div id="aim"></div><div id="camMsg">點「開啟相機」開始掃描</div></div>
+    <div class="row">
+      <button class="btn" id="btnCam">開啟相機</button>
+      <button class="btn sec" id="btnTorch" style="display:none">手電筒</button>
+      <label class="btn sec" style="text-align:center">拍照辨識<input id="file" type="file" accept="image/*" capture="environment" hidden></label>
+    </div>
+    <h3 style="margin-top:14px">本次偵測到的條碼(點一下可填入目前欄位)</h3>
+    <div id="chips"></div>
+  </section>
+  <section class="card">
+    <h3>TMS 欄位(黃框=下一個要填的欄位,點欄位可切換)</h3>
+    <div id="fields"></div>
+    <div class="row">
+      <button class="btn ok" id="btnCopy">複製到 TMS</button>
+      <button class="btn warn" id="btnClear">全部清除</button>
+    </div>
+    <p><small>流程:掃條碼 → 依序填入 Item、PO、D/C、QTY → 按「填入 TMS」,App 會切到 TMS 畫面並自動填好欄位。</small></p>
+  </section>
+</main>
+<div id="toast"></div>
+<dialog id="dlg">
+  <h3>設定</h3>
+  <label><input type="checkbox" id="optPrefix"> 使用標籤前綴自動分欄(例如 1P→Item、K→PO、9D→D/C、Q→QTY)</label>
+  <p><small>前綴規則(JSON,格式 {"前綴":"欄位"}):</small></p>
+  <textarea id="rules"></textarea>
+  <p><small>欄位代號:item、po、dc、qty。若條碼實際內容不同,請依實際內容修改。</small></p>
+  <div class="row"><button class="btn sec" id="rClose">取消</button><button class="btn ok" id="rSave">儲存</button></div>
+</dialog>
+<script src="zxing.min.js"></script>
+<script>
+"use strict";
+const FIELDS=[{k:"item",n:"Item"},{k:"po",n:"PO"},{k:"dc",n:"D/C"},{k:"qty",n:"QTY"}];
+const DEFAULT_RULES={"1P":"item","P":"item","K":"po","9D":"dc","D":"dc","Q":"qty"};
+const S={vals:{item:"",po:"",dc:"",qty:""},active:"item",chips:[],stream:null,timer:null,last:{v:"",t:0},torch:false};
+const $=id=>document.getElementById(id);
+const store={get(k,d){try{const x=localStorage.getItem(k);return x?JSON.parse(x):d}catch(e){return d}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}};
+let cfg=store.get("cfg",{usePrefix:false,rules:DEFAULT_RULES});
+
+function toast(m){const t=$("toast");t.textContent=m;t.classList.add("show");clearTimeout(toast.h);toast.h=setTimeout(()=>t.classList.remove("show"),1800)}
+
+function renderFields(){
+  const box=$("fields");box.innerHTML="";
+  FIELDS.forEach(f=>{
+    const d=document.createElement("div");d.className="field"+(S.active===f.k?" active":"");
+    d.innerHTML=`<label>${f.n}</label><input inputmode="${f.k==="qty"?"numeric":"text"}" value=""><button class="x">清除</button>`;
+    const inp=d.querySelector("input");inp.value=S.vals[f.k];
+    inp.addEventListener("focus",()=>{S.active=f.k;markActive()});
+    inp.addEventListener("input",()=>{S.vals[f.k]=inp.value.trim()});
+    d.querySelector(".x").onclick=()=>{S.vals[f.k]="";S.active=f.k;renderFields()};
+    d.dataset.k=f.k;box.appendChild(d);
+  });
+}
+function markActive(){document.querySelectorAll(".field").forEach(d=>d.classList.toggle("active",d.dataset.k===S.active))}
+function nextEmpty(from){
+  const order=FIELDS.map(f=>f.k);const start=order.indexOf(from);
+  for(let i=0;i<order.length;i++){const k=order[(start+i)%order.length];if(!S.vals[k])return k}
+  return from;
+}
+function renderChips(){
+  const c=$("chips");c.innerHTML="";
+  S.chips.forEach(v=>{
+    const b=document.createElement("button");b.className="chip"+(Object.values(S.vals).includes(v)?" used":"");b.textContent=v;
+    b.onclick=()=>{S.vals[S.active]=clean(S.active,v);S.active=nextEmpty(S.active);renderFields();renderChips()};
+    c.appendChild(b);
+  });
+}
+function clean(k,v){return k==="qty"?v.replace(/[^\d.]/g,""):v}
+
+// 前綴規則:最長前綴優先
+function byPrefix(v){
+  if(!cfg.usePrefix)return null;
+  const keys=Object.keys(cfg.rules).sort((a,b)=>b.length-a.length);
+  for(const p of keys){if(v.length>p.length&&v.startsWith(p))return{k:cfg.rules[p],v:v.slice(p.length)}}
+  return null;
+}
+function onCode(raw){
+  const v=String(raw).trim();if(!v)return;
+  const now=Date.now();
+  if(v===S.last.v&&now-S.last.t<2000){S.last.t=now;return}
+  S.last={v,t:now};
+  if(navigator.vibrate)navigator.vibrate(60);
+  if(!S.chips.includes(v))S.chips.push(v);
+  const p=byPrefix(v);
+  if(p&&FIELDS.some(f=>f.k===p.k)){S.vals[p.k]=clean(p.k,p.v);toast(`${FIELDS.find(f=>f.k===p.k).n}:${S.vals[p.k]}`)}
+  else{S.vals[S.active]=clean(S.active,v);toast(`${FIELDS.find(f=>f.k===S.active).n}:${S.vals[S.active]}`);S.active=nextEmpty(S.active)}
+  renderFields();renderChips();
+}
+
+// 相機與解碼(瀏覽器內建 BarcodeDetector,離線可用)
+let det=null;
+function makeZX(){
+  const Z=window.ZXing;if(!Z)throw new Error("缺少解碼元件 zxing.min.js");
+  const hints=new Map();
+  hints.set(Z.DecodeHintType.POSSIBLE_FORMATS,[Z.BarcodeFormat.CODE_128,Z.BarcodeFormat.CODE_39,Z.BarcodeFormat.CODE_93,Z.BarcodeFormat.CODABAR,Z.BarcodeFormat.ITF,Z.BarcodeFormat.EAN_13,Z.BarcodeFormat.EAN_8,Z.BarcodeFormat.UPC_A]);
+  hints.set(Z.DecodeHintType.TRY_HARDER,true);
+  const reader=new Z.MultiFormatReader();reader.setHints(hints);
+  const cv=document.createElement("canvas");const ctx=cv.getContext("2d",{willReadFrequently:true});
+  return {async detect(src){
+    const isVideo=src instanceof HTMLVideoElement;
+    const sw=isVideo?src.videoWidth:src.width,sh=isVideo?src.videoHeight:src.height;
+    if(!sw||!sh)return [];
+    let sx=0,sy=0,cw=sw,ch=sh;
+    if(isVideo){sx=Math.round(sw*.05);cw=Math.round(sw*.9);sy=Math.round(sh*.3);ch=Math.round(sh*.4)} // 只解黃框附近,一次一條
+    const sc=Math.min(1,1400/cw);cv.width=Math.round(cw*sc);cv.height=Math.round(ch*sc);
+    ctx.drawImage(src,sx,sy,cw,ch,0,0,cv.width,cv.height);
+    try{
+      const lum=new Z.HTMLCanvasElementLuminanceSource(cv);
+      const res=reader.decodeWithState(new Z.BinaryBitmap(new Z.HybridBinarizer(lum)));
+      return [{rawValue:res.getText()}];
+    }catch(e){return []}
+  }};
+}
+async function getDetector(){
+  if(det)return det;
+  if(!window.Android&&"BarcodeDetector" in window)det=new BarcodeDetector({formats:["code_128","code_39","code_93","codabar","itf","ean_13","ean_8","upc_a"]});
+  else det=makeZX();
+  return det;
+}
+async function startCam(){
+  const msg=$("camMsg");
+  try{
+    if(!window.isSecureContext)throw new Error("需在 HTTPS 下才能使用相機(請看說明文件)");
+    const d=await getDetector();
+    S.stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:"environment"},width:{ideal:1920},height:{ideal:1080}},audio:false});
+    const v=$("v");v.srcObject=S.stream;await v.play();msg.style.display="none";
+    const tr=S.stream.getVideoTracks()[0];
+    try{const caps=tr.getCapabilities();
+      if(caps.focusMode&&caps.focusMode.includes("continuous"))await tr.applyConstraints({advanced:[{focusMode:"continuous"}]});
+      $("btnTorch").style.display=caps.torch?"":"none";}catch(e){}
+    $("btnCam").textContent="關閉相機";
+    clearInterval(S.timer);
+    let busy=false;
+    S.timer=setInterval(async()=>{
+      if(busy||v.readyState<2)return;busy=true;
+      try{const r=await d.detect(v);r.forEach(b=>onCode(b.rawValue))}catch(e){}
+      busy=false;
+    },180);
+  }catch(e){msg.style.display="flex";msg.textContent=e.message||String(e)}
+}
+function stopCam(){
+  clearInterval(S.timer);
+  if(S.stream){S.stream.getTracks().forEach(t=>t.stop());S.stream=null}
+  $("v").srcObject=null;$("camMsg").style.display="flex";$("camMsg").textContent="相機已關閉";$("btnCam").textContent="開啟相機";$("btnTorch").style.display="none";
+}
+$("btnCam").onclick=()=>S.stream?stopCam():startCam();
+$("btnTorch").onclick=async()=>{
+  try{S.torch=!S.torch;await S.stream.getVideoTracks()[0].applyConstraints({advanced:[{torch:S.torch}]})}catch(e){toast("此裝置不支援手電筒")}
+};
+$("file").onchange=async e=>{
+  const f=e.target.files[0];if(!f)return;
+  try{
+    const d=await getDetector();const bmp=await createImageBitmap(f);
+    const r=await d.detect(bmp);
+    if(!r.length)toast("照片中找不到條碼,請靠近一點再拍");
+    r.forEach(b=>onCode(b.rawValue));
+  }catch(err){toast(err.message||"辨識失敗")}
+  e.target.value="";
+};
+
+// 複製到剪貼簿給 TMS 書籤使用
+async function copyOut(){
+  const payload=JSON.stringify({tms:1,item:S.vals.item,po:S.vals.po,dc:S.vals.dc,qty:S.vals.qty});
+  if(window.Android){window.Android.fill(payload);return}
+  try{await navigator.clipboard.writeText(payload);toast("已複製,請切到 TMS 點書籤「填TMS」")}
+  catch(e){
+    const t=document.createElement("textarea");t.value=payload;document.body.appendChild(t);t.select();
+    try{document.execCommand("copy");toast("已複製,請切到 TMS 點書籤「填TMS」")}catch(_){toast("複製失敗")}
+    t.remove();
+  }
+}
+$("btnCopy").onclick=copyOut;
+$("btnClear").onclick=()=>{S.vals={item:"",po:"",dc:"",qty:""};S.chips=[];S.active="item";S.last={v:"",t:0};renderFields();renderChips()};
+
+// 設定
+$("btnSet").onclick=()=>{$("optPrefix").checked=cfg.usePrefix;$("rules").value=JSON.stringify(cfg.rules,null,1);$("dlg").showModal()};
+$("rClose").onclick=()=>$("dlg").close();
+$("rSave").onclick=()=>{
+  try{const r=JSON.parse($("rules").value);cfg={usePrefix:$("optPrefix").checked,rules:r};store.set("cfg",cfg);$("dlg").close();toast("已儲存")}
+  catch(e){toast("規則 JSON 格式錯誤")}
+};
+
+renderFields();renderChips();
+if(window.Android){$("btnCopy").textContent="填入 TMS"}
+else if("serviceWorker" in navigator&&window.isSecureContext)navigator.serviceWorker.register("sw.js").catch(()=>{});
+</script>
+</body>
+</html>
