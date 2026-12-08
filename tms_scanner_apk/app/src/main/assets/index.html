@@ -1,0 +1,524 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<meta name="theme-color" content="#1565c0">
+<title>TMS 條碼掃描</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;font-family:"Noto Sans TC","Microsoft JhengHei",sans-serif;background:#eef1f5;color:#1b2430;-webkit-user-select:none;user-select:none}
+header{background:#1565c0;color:#fff;padding:10px 16px;display:flex;justify-content:space-between;align-items:center}
+header h1{font-size:20px;margin:0}
+header button{background:rgba(255,255,255,.2);color:#fff;border:0;border-radius:8px;padding:8px 14px;font-size:15px}
+main{display:grid;grid-template-columns:1fr 1fr;gap:12px;padding:12px}
+@media (max-width:760px){main{grid-template-columns:1fr}}
+.card{background:#fff;border-radius:12px;padding:12px;box-shadow:0 1px 4px rgba(0,0,0,.12)}
+#camWrap{position:relative;background:#000;border-radius:10px;overflow:hidden;aspect-ratio:4/3}
+video{width:100%;height:100%;object-fit:cover}
+#aim{position:absolute;border:3px solid #ffeb3b;border-radius:8px;touch-action:none;cursor:move;box-shadow:0 0 0 9999px rgba(0,0,0,.35)}
+.hd{position:absolute;width:38px;height:38px;background:rgba(255,235,59,.92);border-radius:50%;touch-action:none}
+.hd[data-c=nw]{left:-19px;top:-19px}.hd[data-c=ne]{right:-19px;top:-19px}.hd[data-c=sw]{left:-19px;bottom:-19px}.hd[data-c=se]{right:-19px;bottom:-19px}
+#aimRow{display:flex;gap:6px;align-items:center;margin-top:8px;flex-wrap:wrap}
+#aimRow button{border:0;border-radius:8px;padding:9px 14px;font-size:15px;background:#fff59d;color:#333}
+#camMsg{pointer-events:none;position:absolute;inset:0;display:flex;align-items:center;justify-content:center;color:#fff;text-align:center;padding:20px;font-size:17px}
+.row{display:flex;gap:8px;margin-top:10px;flex-wrap:wrap}
+.btn{flex:1;min-width:110px;border:0;border-radius:10px;padding:14px 10px;font-size:17px;font-weight:600;color:#fff;background:#1565c0}
+.btn.sec{background:#607d8b}.btn.ok{background:#2e7d32}.btn.warn{background:#c62828}
+.field{display:flex;align-items:center;gap:8px;margin-bottom:10px;padding:6px;border-radius:10px;border:3px solid transparent}
+.field.active{border-color:#ffeb3b;background:#fffde7}
+.field label{width:62px;font-weight:700;font-size:18px}
+.field input{flex:1;font-size:22px;padding:10px;border:1px solid #b0bec5;border-radius:8px;min-width:0;-webkit-user-select:text;user-select:text}
+.field .x{background:#eceff1;border:0;border-radius:8px;padding:10px 12px;font-size:16px}
+h3{margin:4px 0 8px;font-size:16px;color:#455a64}
+#chips{display:flex;flex-wrap:wrap;gap:8px;min-height:44px}
+.chip{background:#e3f2fd;border:1px solid #90caf9;border-radius:20px;padding:8px 14px;font-size:17px}
+.chip.used{background:#e8f5e9;border-color:#a5d6a7}
+#toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:#323232;color:#fff;padding:12px 22px;border-radius:24px;font-size:17px;opacity:0;transition:opacity .25s;pointer-events:none;z-index:9}
+#toast.show{opacity:1}
+dialog{border:0;border-radius:14px;padding:16px;width:min(560px,94vw)}
+dialog textarea{width:100%;height:210px;font-family:monospace;font-size:14px}
+small{color:#607d8b}
+header .tabs{display:flex;gap:8px}
+header .tab.on{background:#fff;color:#1565c0;font-weight:700}
+body.box #aim,body.box #aimRow{display:none}
+.field.miss input{border-color:#c62828;background:#ffebee}
+#boxStatus{margin:8px 0;color:#455a64;min-height:22px}
+#review{border:2px solid #1565c0;border-radius:10px;padding:10px;margin:10px 0}
+#review details{margin:8px 0}#review pre{white-space:pre-wrap;font-size:13px;background:#f5f5f5;padding:8px;border-radius:6px;max-height:140px;overflow:auto;-webkit-user-select:text;user-select:text}
+.bv{display:flex;gap:8px;margin:10px 0 6px}.bv button{flex:1;border:0;border-radius:8px;padding:10px;font-size:16px;background:#eceff1}.bv button.on{background:#1565c0;color:#fff}
+table.bt{width:100%;border-collapse:collapse;font-size:16px}
+table.bt th{background:#eceff1;text-align:left;padding:8px 6px;position:sticky;top:0}
+table.bt td{border-bottom:1px solid #e0e0e0;padding:8px 6px;word-break:break-all}
+table.bt td.bad{background:#ffebee}
+table.bt button{border:0;border-radius:6px;padding:7px 9px;margin:2px;font-size:14px;background:#e3f2fd}
+table.bt button.del{background:#ffcdd2}
+#boxWrap{max-height:46vh;overflow:auto}
+#boxTotal{background:#e8f5e9;border:2px solid #2e7d32;border-radius:10px;padding:12px;font-size:21px;font-weight:700;margin:10px 0;color:#1b5e20}
+table.bt tr.sum td{background:#e8f5e9;font-weight:700;border-top:2px solid #2e7d32}
+</style>
+</head>
+<body>
+<header><h1>TMS 條碼掃描</h1><div class="tabs"><button class="tab on" id="tabOne">單筆填入</button><button class="tab" id="tabBox">外箱彙整</button><button id="btnSet">設定</button></div></header>
+<main>
+  <section class="card">
+    <div id="camWrap"><video id="v" playsinline muted></video><div id="aim"><i class="hd" data-c="nw"></i><i class="hd" data-c="ne"></i><i class="hd" data-c="sw"></i><i class="hd" data-c="se"></i></div><div id="camMsg">點「開啟相機」開始掃描</div></div>
+    <div id="aimRow"><small>掃描框:</small><button data-p="s">小</button><button data-p="m">中</button><button data-p="l">大</button><button data-p="f">全畫面</button><button data-p="r">重設</button><small>(可拖動框,拖四角圓點調整大小;只辨識框內條碼)</small></div>
+    <div class="row">
+      <button class="btn" id="btnCam">開啟相機</button>
+      <button class="btn sec" id="btnTorch" style="display:none">手電筒</button>
+      <label class="btn sec" style="text-align:center">拍照辨識<input id="file" type="file" accept="image/*" capture="environment" hidden></label>
+    </div>
+    <div id="oneChips"><h3 style="margin-top:14px">本次偵測到的條碼(點一下可填入目前欄位)</h3>
+    <div id="chips"></div></div>
+  </section>
+  <section class="card" id="oneCard">
+    <h3>TMS 欄位(黃框=下一個要填的欄位,點欄位可切換)</h3>
+    <div id="fields"></div>
+    <div class="row">
+      <button class="btn ok" id="btnCopy">複製到 TMS</button>
+      <button class="btn warn" id="btnClear">全部清除</button>
+    </div>
+    <p><small>流程:掃條碼 → 依序填入 Item、PO、D/C、QTY → 按「填入 TMS」,App 會切到 TMS 畫面並自動填好欄位。</small></p>
+  </section>
+</main>
+<section class="card" id="boxCard" style="display:none;margin:0 12px 12px">
+  <h3>外箱彙整:一箱拍一次,自動辨識 PO / Item / QTY / D/C</h3>
+  <button class="btn ok" id="btnShot" style="width:100%">拍這一箱並辨識</button>
+  <div id="boxStatus"></div>
+  <div id="review" style="display:none"></div>
+  <div class="bv"><button id="bvList" class="on">逐箱明細</button><button id="bvSum">彙總</button><button id="bvDc">依 D/C</button></div>
+  <div id="boxWrap"><div id="boxList"></div></div>
+  <div id="boxTotal"></div>
+  <div class="row"><button class="btn warn" id="btnBoxClear">清空全部</button></div>
+</section>
+<div id="toast"></div>
+<dialog id="dlg">
+  <h3>設定</h3>
+  <label><input type="checkbox" id="optPrefix"> 使用標籤前綴自動分欄(例如 1P→Item、K→PO、9D→D/C、Q→QTY)</label>
+  <p><small>前綴規則(JSON,格式 {"前綴":"欄位"}):</small></p>
+  <textarea id="rules"></textarea>
+  <p><small>欄位代號:item、po、dc、qty。若條碼實際內容不同,請依實際內容修改。</small></p>
+  <div class="row"><button class="btn sec" id="rClose">取消</button><button class="btn ok" id="rSave">儲存</button></div>
+</dialog>
+<script src="zxing.min.js"></script>
+<script>
+"use strict";
+const FIELDS=[{k:"item",n:"Item"},{k:"po",n:"PO"},{k:"dc",n:"D/C"},{k:"qty",n:"QTY"}];
+const DEFAULT_RULES={"1P":"item","P":"item","K":"po","9D":"dc","D":"dc","Q":"qty"};
+const S={vals:{item:"",po:"",dc:"",qty:""},active:"item",chips:[],stream:null,timer:null,last:{v:"",t:0},torch:false};
+const $=id=>document.getElementById(id);
+const store={get(k,d){try{const x=localStorage.getItem(k);return x?JSON.parse(x):d}catch(e){return d}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}};
+let cfg=store.get("cfg",{usePrefix:false,rules:DEFAULT_RULES});
+
+function toast(m){const t=$("toast");t.textContent=m;t.classList.add("show");clearTimeout(toast.h);toast.h=setTimeout(()=>t.classList.remove("show"),1800)}
+
+function renderFields(){
+  const box=$("fields");box.innerHTML="";
+  FIELDS.forEach(f=>{
+    const d=document.createElement("div");d.className="field"+(S.active===f.k?" active":"");
+    d.innerHTML=`<label>${f.n}</label><input inputmode="${f.k==="qty"?"numeric":"text"}" value=""><button class="x">清除</button>`;
+    const inp=d.querySelector("input");inp.value=S.vals[f.k];
+    inp.addEventListener("focus",()=>{S.active=f.k;markActive()});
+    inp.addEventListener("input",()=>{S.vals[f.k]=inp.value.trim()});
+    d.querySelector(".x").onclick=()=>{S.vals[f.k]="";S.active=f.k;renderFields()};
+    d.dataset.k=f.k;box.appendChild(d);
+  });
+}
+function markActive(){document.querySelectorAll(".field").forEach(d=>d.classList.toggle("active",d.dataset.k===S.active))}
+function nextEmpty(from){
+  const order=FIELDS.map(f=>f.k);const start=order.indexOf(from);
+  for(let i=0;i<order.length;i++){const k=order[(start+i)%order.length];if(!S.vals[k])return k}
+  return from;
+}
+function renderChips(){
+  const c=$("chips");c.innerHTML="";
+  S.chips.forEach(v=>{
+    const b=document.createElement("button");b.className="chip"+(Object.values(S.vals).includes(v)?" used":"");b.textContent=v;
+    b.onclick=()=>{S.vals[S.active]=clean(S.active,v);S.active=nextEmpty(S.active);renderFields();renderChips()};
+    c.appendChild(b);
+  });
+}
+function clean(k,v){return k==="qty"?v.replace(/[^\d.]/g,""):v}
+
+// 前綴規則:最長前綴優先
+function byPrefix(v){
+  if(!cfg.usePrefix)return null;
+  const keys=Object.keys(cfg.rules).sort((a,b)=>b.length-a.length);
+  for(const p of keys){if(v.length>p.length&&v.startsWith(p))return{k:cfg.rules[p],v:v.slice(p.length)}}
+  return null;
+}
+function onCode(raw){
+  const v=String(raw).trim();if(!v)return;
+  const now=Date.now();
+  if(v===S.last.v&&now-S.last.t<2000){S.last.t=now;return}
+  S.last={v,t:now};
+  if(navigator.vibrate)navigator.vibrate(60);
+  if(!S.chips.includes(v))S.chips.push(v);
+  const p=byPrefix(v);
+  if(p&&FIELDS.some(f=>f.k===p.k)){S.vals[p.k]=clean(p.k,p.v);toast(`${FIELDS.find(f=>f.k===p.k).n}:${S.vals[p.k]}`)}
+  else{S.vals[S.active]=clean(S.active,v);toast(`${FIELDS.find(f=>f.k===S.active).n}:${S.vals[S.active]}`);S.active=nextEmpty(S.active)}
+  renderFields();renderChips();
+}
+
+// 掃描框:可拖動、縮放,位置存在平板上
+const AIM_DEF={x:.08,y:.38,w:.84,h:.24};
+const AIM_PRESET={s:{x:.25,y:.43,w:.5,h:.14},m:{x:.08,y:.38,w:.84,h:.24},l:{x:.03,y:.25,w:.94,h:.5},f:{x:0,y:0,w:1,h:1},r:AIM_DEF};
+let AIM=Object.assign({},AIM_DEF,store.get("aim",{}));
+function applyAim(){const a=$("aim");a.style.left=AIM.x*100+"%";a.style.top=AIM.y*100+"%";a.style.width=AIM.w*100+"%";a.style.height=AIM.h*100+"%"}
+function setAim(r,save){
+  const w=Math.min(1,Math.max(.12,r.w)),h=Math.min(1,Math.max(.08,r.h));
+  const x=Math.min(1-w,Math.max(0,r.x)),y=Math.min(1-h,Math.max(0,r.y));
+  AIM={x,y,w,h};applyAim();if(save)store.set("aim",AIM);
+}
+(function(){
+  const a=$("aim"),wrap=$("camWrap");let drag=null;
+  const cl=(v,lo,hi)=>Math.min(hi,Math.max(lo,v));
+  a.addEventListener("pointerdown",e=>{
+    const c=(e.target.dataset&&e.target.dataset.c)||"move";
+    drag={c,sx:e.clientX,sy:e.clientY,r:Object.assign({},AIM)};
+    try{a.setPointerCapture(e.pointerId)}catch(_){}
+    e.preventDefault();
+  });
+  a.addEventListener("pointermove",e=>{
+    if(!drag)return;
+    const W=wrap.clientWidth,H=wrap.clientHeight,r=drag.r,c=drag.c;
+    const dx=(e.clientX-drag.sx)/W,dy=(e.clientY-drag.sy)/H;
+    let x=r.x,y=r.y,w=r.w,h=r.h;
+    if(c==="move"){x=r.x+dx;y=r.y+dy}
+    else{
+      if(c.includes("e"))w=cl(r.w+dx,.12,1-r.x);
+      if(c.includes("w")){w=cl(r.w-dx,.12,r.x+r.w);x=r.x+r.w-w}
+      if(c.includes("s"))h=cl(r.h+dy,.08,1-r.y);
+      if(c.includes("n")){h=cl(r.h-dy,.08,r.y+r.h);y=r.y+r.h-h}
+    }
+    setAim({x,y,w,h},false);
+  });
+  const end=()=>{if(drag){drag=null;store.set("aim",AIM)}};
+  a.addEventListener("pointerup",end);a.addEventListener("pointercancel",end);
+  document.querySelectorAll("#aimRow button").forEach(b=>b.onclick=()=>setAim(AIM_PRESET[b.dataset.p],true));
+})();
+// 把黃框換算成影片畫面上的實際範圍(影片以 cover 方式填滿)
+function cropRegion(v){
+  const wrap=$("camWrap"),W=wrap.clientWidth,H=wrap.clientHeight,vw=v.videoWidth,vh=v.videoHeight;
+  const sc=Math.max(W/vw,H/vh),ox=(W-vw*sc)/2,oy=(H-vh*sc)/2;
+  let x=(AIM.x*W-ox)/sc,y=(AIM.y*H-oy)/sc,w=AIM.w*W/sc,h=AIM.h*H/sc;
+  x=Math.max(0,x);y=Math.max(0,y);w=Math.min(vw-x,w);h=Math.min(vh-y,h);
+  return {x:Math.round(x),y:Math.round(y),w:Math.max(16,Math.round(w)),h:Math.max(16,Math.round(h))};
+}
+
+// 相機與解碼(瀏覽器內建 BarcodeDetector,離線可用)
+let det=null;
+let ZR=null;
+function zxReader(){
+  if(ZR)return ZR;
+  const Z=window.ZXing;if(!Z)throw new Error("缺少解碼元件 zxing.min.js");
+  const hints=new Map();
+  hints.set(Z.DecodeHintType.POSSIBLE_FORMATS,[Z.BarcodeFormat.CODE_128,Z.BarcodeFormat.CODE_39,Z.BarcodeFormat.CODE_93,Z.BarcodeFormat.CODABAR,Z.BarcodeFormat.ITF,Z.BarcodeFormat.EAN_13,Z.BarcodeFormat.EAN_8,Z.BarcodeFormat.UPC_A]);
+  hints.set(Z.DecodeHintType.TRY_HARDER,true);
+  ZR=new Z.MultiFormatReader();ZR.setHints(hints);return ZR;
+}
+function makeZX(){
+  const Z=window.ZXing;if(!Z)throw new Error("缺少解碼元件 zxing.min.js");
+  const reader=zxReader();
+  const cv=document.createElement("canvas");const ctx=cv.getContext("2d",{willReadFrequently:true});
+  return {async detect(src){
+    const isVideo=src instanceof HTMLVideoElement;
+    const sw=isVideo?src.videoWidth:src.width,sh=isVideo?src.videoHeight:src.height;
+    if(!sw||!sh)return [];
+    let sx=0,sy=0,cw=sw,ch=sh;
+    if(isVideo){const c=cropRegion(src);sx=c.x;sy=c.y;cw=c.w;ch=c.h} // 只解黃框內
+    const sc=Math.min(1,1400/cw);cv.width=Math.round(cw*sc);cv.height=Math.round(ch*sc);
+    ctx.drawImage(src,sx,sy,cw,ch,0,0,cv.width,cv.height);
+    try{
+      const lum=new Z.HTMLCanvasElementLuminanceSource(cv);
+      const res=reader.decodeWithState(new Z.BinaryBitmap(new Z.HybridBinarizer(lum)));
+      return [{rawValue:res.getText()}];
+    }catch(e){return []}
+  }};
+}
+async function getDetector(){
+  if(det)return det;
+  if(!window.Android&&"BarcodeDetector" in window)det=new BarcodeDetector({formats:["code_128","code_39","code_93","codabar","itf","ean_13","ean_8","upc_a"]});
+  else det=makeZX();
+  return det;
+}
+async function startCam(){
+  const msg=$("camMsg");
+  try{
+    if(!window.isSecureContext)throw new Error("需在 HTTPS 下才能使用相機(請看說明文件)");
+    const d=await getDetector();
+    S.stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:"environment"},width:{ideal:2560},height:{ideal:1440}},audio:false});
+    const v=$("v");v.srcObject=S.stream;await v.play();msg.style.display="none";
+    const tr=S.stream.getVideoTracks()[0];
+    try{const caps=tr.getCapabilities();
+      if(caps.focusMode&&caps.focusMode.includes("continuous"))await tr.applyConstraints({advanced:[{focusMode:"continuous"}]});
+      $("btnTorch").style.display=caps.torch?"":"none";}catch(e){}
+    $("btnCam").textContent="關閉相機";
+    clearInterval(S.timer);
+    let busy=false;
+    S.timer=setInterval(async()=>{
+      if(busy||v.readyState<2||MODE==="box")return;busy=true;
+      try{const r=await d.detect(v);r.forEach(b=>onCode(b.rawValue))}catch(e){}
+      busy=false;
+    },180);
+  }catch(e){msg.style.display="flex";msg.textContent=e.message||String(e)}
+}
+function stopCam(){
+  clearInterval(S.timer);
+  if(S.stream){S.stream.getTracks().forEach(t=>t.stop());S.stream=null}
+  $("v").srcObject=null;$("camMsg").style.display="flex";$("camMsg").textContent="相機已關閉";$("btnCam").textContent="開啟相機";$("btnTorch").style.display="none";
+}
+$("btnCam").onclick=()=>S.stream?stopCam():startCam();
+$("btnTorch").onclick=async()=>{
+  try{S.torch=!S.torch;await S.stream.getVideoTracks()[0].applyConstraints({advanced:[{torch:S.torch}]})}catch(e){toast("此裝置不支援手電筒")}
+};
+$("file").onchange=async e=>{
+  const f=e.target.files[0];if(!f)return;
+  try{
+    const d=await getDetector();const bmp=await createImageBitmap(f);
+    const r=await d.detect(bmp);
+    if(!r.length)toast("照片中找不到條碼,請靠近一點再拍");
+    r.forEach(b=>onCode(b.rawValue));
+  }catch(err){toast(err.message||"辨識失敗")}
+  e.target.value="";
+};
+
+// 複製到剪貼簿給 TMS 書籤使用
+async function copyOut(){
+  const payload=JSON.stringify({tms:1,item:S.vals.item,po:S.vals.po,dc:S.vals.dc,qty:S.vals.qty});
+  if(window.Android){window.Android.fill(payload);return}
+  try{await navigator.clipboard.writeText(payload);toast("已複製,請切到 TMS 點書籤「填TMS」")}
+  catch(e){
+    const t=document.createElement("textarea");t.value=payload;document.body.appendChild(t);t.select();
+    try{document.execCommand("copy");toast("已複製,請切到 TMS 點書籤「填TMS」")}catch(_){toast("複製失敗")}
+    t.remove();
+  }
+}
+$("btnCopy").onclick=copyOut;
+$("btnClear").onclick=()=>{S.vals={item:"",po:"",dc:"",qty:""};S.chips=[];S.active="item";S.last={v:"",t:0};renderFields();renderChips()};
+
+// ===== 外箱彙整 =====
+const BF=[{k:"po",n:"PO"},{k:"item",n:"Item"},{k:"qty",n:"QTY"},{k:"dc",n:"D/C"}];
+let BOXES=store.get("boxes",[]);
+let REV=null,BVIEW="list",MODE="one",SHOOTING=false;
+function bstatus(m){$("boxStatus").textContent=m}
+function setMode(m){
+  MODE=m;document.body.classList.toggle("box",m==="box");
+  $("oneCard").style.display=m==="one"?"":"none";
+  $("oneChips").style.display=m==="one"?"":"none";
+  $("boxCard").style.display=m==="box"?"":"none";
+  $("tabOne").classList.toggle("on",m==="one");$("tabBox").classList.toggle("on",m==="box");
+  if(m==="box"){bstatus("準備文字辨識元件…");getOCR().then(()=>bstatus("可以開始拍照(先按上方「開啟相機」)")).catch(e=>bstatus("文字辨識元件載入失敗:"+e.message))}
+}
+// 文字辨識(Tesseract,全部內建、離線)
+let OW=null;
+function loadScript(src){return new Promise((res,rej)=>{const s=document.createElement("script");s.src=src;s.onload=res;s.onerror=()=>rej(new Error("載入失敗 "+src));document.head.appendChild(s)})}
+async function getOCR(){
+  if(OW)return OW;
+  if(!window.Tesseract)await loadScript("tesseract/tesseract.min.js");
+  const abs=p=>new URL(p,location.href).href;
+  const w=await Tesseract.createWorker("eng",1,{workerPath:abs("tesseract/worker.min.js"),corePath:abs("tesseract/core"),langPath:abs("tesseract/lang"),gzip:true,workerBlobURL:false});
+  await w.setParameters({tessedit_pageseg_mode:"11",preserve_interword_spaces:"1"});
+  OW=w;return w;
+}
+// 把整張照片切成多條橫帶,各自找條碼(一張標籤常有多條)
+async function bandScan(cv){
+  const out=[];
+  try{
+    const Z=window.ZXing,reader=zxReader();
+    const W=cv.width,H=cv.height,bh=Math.round(H*.22),step=Math.round(H*.09);
+    const tmp=document.createElement("canvas"),tc=tmp.getContext("2d",{willReadFrequently:true});
+    for(let y=0;y<H-20;y+=step){
+      const h=Math.min(bh,H-y);if(h<40)break;
+      tmp.width=W;tmp.height=h;tc.drawImage(cv,0,y,W,h,0,0,W,h);
+      try{
+        const res=reader.decodeWithState(new Z.BinaryBitmap(new Z.HybridBinarizer(new Z.HTMLCanvasElementLuminanceSource(tmp))));
+        const t=res.getText().trim();if(t&&!out.includes(t))out.push(t);
+      }catch(e){}
+      await new Promise(r=>setTimeout(r,0));
+    }
+  }catch(e){}
+  return out;
+}
+function lev(a,b){
+  const m=a.length,n=b.length;if(Math.abs(m-n)>2)return 9;
+  const d=[];for(let i=0;i<=m;i++)d[i]=[i];for(let j=1;j<=n;j++)d[0][j]=j;
+  for(let i=1;i<=m;i++)for(let j=1;j<=n;j++)d[i][j]=Math.min(d[i-1][j]+1,d[i][j-1]+1,d[i-1][j-1]+(a[i-1]===b[j-1]?0:1));
+  return d[m][n];
+}
+// 從 OCR 文字(含座標)找出欄位:先找欄位名稱,再取它右邊、正下方、左邊最近且格式合理的字
+const KW={po:/^(P\/?O|PO#|PO\.?NO\.?|PURCHASE)$/i,item:/^(P\/?N|ITEM|ITEM#|PART|PART#|MPN|PARTNO\.?|ITEMNO\.?)$/i,qty:/^(Q'?TY\.?|QUANTITY)$/i,dc:/^(D[\/I]C|DATECODE|DATE)$/i};
+const VAL={po:/^(?=.*\d)[A-Z0-9][A-Z0-9\-]{4,}$/i,item:/^(?=.*\d)[A-Z0-9][A-Z0-9\-\.\/]{3,}$/i,qty:/^\d[\d,]*$/,dc:/^(?=.*\d)[A-Z0-9][A-Z0-9\-]{2,7}$/i};
+const SKIPW=/^(NO\.?|NUMBER|#|CODE|:|：)$/i;
+const ITEM_STRICT=/^\d{2}-\d{4}[A-Z0-9\-]*$/i;
+function parseLabel(words,codes,rawText){
+  const norm=t=>t.replace(/^[:：]+|[:：]+$/g,"");
+  const isKey=w=>Object.values(KW).some(r=>r.test(norm(w.t)));
+  const ws=[];
+  (words||[]).filter(w=>w.text&&w.text.trim()).forEach(w=>{
+    const b={x0:w.bbox.x0,y0:w.bbox.y0,x1:w.bbox.x1,y1:w.bbox.y1},t=w.text.trim();
+    const m=t.match(/^([A-Za-z\/'#\.]{1,10})[:：]\s*(.+)$/);   // 例:PO:4500123456 連在一起
+    if(m&&Object.values(KW).some(r=>r.test(m[1]))){ws.push(Object.assign({t:m[1]},b));ws.push(Object.assign({t:m[2]},b))}
+    else ws.push(Object.assign({t},b));
+  });
+  const vals={po:"",item:"",qty:"",dc:""};
+  const cy=w=>(w.y0+w.y1)/2,hh=w=>Math.max(1,w.y1-w.y0);
+  Object.keys(KW).forEach(f=>{
+    for(const k of ws.filter(w=>KW[f].test(norm(w.t)))){
+      const score=w=>{
+        const dy=Math.abs(cy(w)-cy(k)),tol=Math.max(hh(k),hh(w));
+        if(dy<=tol&&w.x0>=k.x1-hh(k)*.5)return w.x0-k.x1;                                   // 同一行右邊
+        if(w.y0>=k.y1-hh(k)*.3&&w.y0-k.y1<=hh(k)*2.5&&Math.abs(w.x0-k.x0)<hh(k)*4)return 5000+(w.y0-k.y1)+Math.abs(w.x0-k.x0); // 正下方
+        if(dy<=tol)return 20000+(k.x0-w.x1);                                                // 同一行左邊
+        return Infinity;
+      };
+      const best=ws.filter(w=>w!==k&&!isKey(w)&&!SKIPW.test(norm(w.t))&&VAL[f].test(norm(w.t)))
+        .map(w=>({w,s:score(w)})).filter(o=>isFinite(o.s)).sort((a,b)=>a.s-b.s)[0];
+      if(best){vals[f]=norm(best.w.t);break}
+    }
+  });
+  const toks=[...new Set(ws.map(w=>norm(w.t)).filter(t=>t.length>=3&&!isKey({t})&&/[A-Za-z0-9]/.test(t)))];
+  if(!vals.item){const t=toks.find(t=>ITEM_STRICT.test(t));if(t)vals.item=t}
+  // 與條碼交叉比對:OCR 差 1~2 個字時以條碼為準;OCR 沒找到的欄位用前綴規則補
+  (codes||[]).forEach(c=>{
+    const p=byPrefix(c);
+    if(p&&vals[p.k]!==undefined){
+      const v=clean(p.k,p.v);
+      if(!vals[p.k]||lev(v.toUpperCase(),vals[p.k].toUpperCase())<=2)vals[p.k]=v;
+    }else{
+      Object.keys(vals).forEach(f=>{if(vals[f]&&c!==vals[f]&&lev(c.toUpperCase(),vals[f].toUpperCase())<=2)vals[f]=c});
+      if(!vals.item&&ITEM_STRICT.test(c))vals.item=c;
+    }
+  });
+  vals.qty=vals.qty.replace(/,/g,"");
+  return {vals,tokens:[...new Set([...(codes||[]),...toks])].slice(0,30),raw:rawText||""};
+}
+async function shot(){
+  if(SHOOTING)return;
+  if(!S.stream){toast("請先按上方「開啟相機」");return}
+  const v=$("v");if(!v.videoWidth){toast("相機尚未就緒");return}
+  SHOOTING=true;$("btnShot").disabled=true;
+  try{
+    bstatus("擷取並辨識條碼…");
+    const cv=document.createElement("canvas"),sc=Math.min(1,2600/v.videoWidth);
+    cv.width=Math.round(v.videoWidth*sc);cv.height=Math.round(v.videoHeight*sc);
+    cv.getContext("2d").drawImage(v,0,0,cv.width,cv.height);
+    if(navigator.vibrate)navigator.vibrate(40);
+    const codes=await bandScan(cv);
+    bstatus("文字辨識中…(第一次較久)");
+    const w=await getOCR();
+    const r=await w.recognize(cv,{},{blocks:true});
+    const res=parseLabel(r.data.words||[],codes,r.data.text||"");
+    openReview(res,-1);
+    bstatus(`辨識完成(條碼 ${codes.length} 條),請核對後按「加入清單」`);
+  }catch(e){bstatus("辨識失敗:"+(e.message||e))}
+  SHOOTING=false;$("btnShot").disabled=false;
+}
+function firstEmpty(){const o=["po","item","qty","dc"];return o.find(k=>!REV.vals[k])||"po"}
+function openReview(r,idx){
+  REV={vals:Object.assign({po:"",item:"",qty:"",dc:""},r.vals),tokens:r.tokens||[],raw:r.raw||"",idx:idx,active:"po"};
+  REV.active=firstEmpty();renderReview();
+}
+function renderReview(){
+  const box=$("review");
+  if(!REV){box.style.display="none";box.innerHTML="";return}
+  box.style.display="";box.innerHTML="";
+  const h=document.createElement("h3");h.textContent=REV.idx>=0?`修改第 ${REV.idx+1} 箱`:"核對辨識結果(紅框=沒辨識到,可點下方文字或手動輸入)";box.appendChild(h);
+  BF.forEach(f=>{
+    const d=document.createElement("div");d.className="field"+(REV.active===f.k?" active":"")+(REV.vals[f.k]?"":" miss");d.dataset.k=f.k;
+    const l=document.createElement("label");l.textContent=f.n;
+    const i=document.createElement("input");i.value=REV.vals[f.k];i.inputMode=f.k==="qty"?"numeric":"text";
+    i.addEventListener("focus",()=>{REV.active=f.k;box.querySelectorAll(".field").forEach(x=>x.classList.toggle("active",x.dataset.k===f.k))});
+    i.addEventListener("input",()=>{REV.vals[f.k]=i.value.trim()});
+    d.appendChild(l);d.appendChild(i);box.appendChild(d);
+  });
+  if(REV.tokens.length){
+    const c=document.createElement("div");c.id="boxChips";c.style.cssText="display:flex;flex-wrap:wrap;gap:8px;margin:6px 0";
+    REV.tokens.forEach(t=>{const b=document.createElement("button");b.className="chip"+(Object.values(REV.vals).includes(t)?" used":"");b.textContent=t;
+      b.onclick=()=>{REV.vals[REV.active]=clean(REV.active,t);REV.active=firstEmpty();renderReview()};c.appendChild(b)});
+    box.appendChild(c);
+  }
+  if(REV.raw){const dt=document.createElement("details"),s=document.createElement("summary"),pre=document.createElement("pre");
+    s.textContent="辨識到的原文(對不準時可拍給我調整)";pre.textContent=REV.raw;dt.appendChild(s);dt.appendChild(pre);box.appendChild(dt)}
+  const row=document.createElement("div");row.className="row";
+  const ok=document.createElement("button");ok.className="btn ok";ok.textContent=REV.idx>=0?"儲存修改":"加入清單";
+  ok.onclick=()=>{
+    if(!Object.values(REV.vals).some(x=>x)){toast("四個欄位都是空的");return}
+    const rec={po:REV.vals.po,item:REV.vals.item,qty:REV.vals.qty,dc:REV.vals.dc,t:Date.now()};
+    if(REV.idx>=0)BOXES[REV.idx]=rec;else BOXES.push(rec);
+    store.set("boxes",BOXES);toast(REV.idx>=0?"已修改":`已加入,目前共 ${BOXES.length} 箱`);
+    REV=null;renderReview();renderBoxes();bstatus("可以拍下一箱");
+  };
+  const no=document.createElement("button");no.className="btn sec";no.textContent="放棄";no.onclick=()=>{REV=null;renderReview();bstatus("")};
+  row.appendChild(ok);row.appendChild(no);box.appendChild(row);
+}
+const toQty=q=>{const n=parseInt(String(q).replace(/,/g,""),10);return isNaN(n)?null:n};
+function cell(tr,text,cls){const td=document.createElement("td");td.textContent=text;if(cls)td.className=cls;tr.appendChild(td);return td}
+function renderBoxes(){
+  $("bvList").classList.toggle("on",BVIEW==="list");$("bvSum").classList.toggle("on",BVIEW==="sum");$("bvDc").classList.toggle("on",BVIEW==="dc");
+  let total=0,bad=0;BOXES.forEach(b=>{const q=toQty(b.qty);if(q===null)bad++;else total+=q});
+  $("boxTotal").textContent=BOXES.length?`總計:${BOXES.length} 箱,總數量 ${total.toLocaleString()}`+(bad?`(有 ${bad} 箱數量空白或不是數字)`:""):"尚無資料,拍第一箱開始";
+  const wrap=$("boxList");wrap.innerHTML="";if(!BOXES.length)return;
+  const tbl=document.createElement("table");tbl.className="bt";
+  const head=document.createElement("tr");
+  (BVIEW==="list"?["#","PO","Item","QTY","D/C",""]:BVIEW==="dc"?["D/C","箱數","總數量"]:["PO","Item","D/C","箱數","總數量"]).forEach(t=>{const th=document.createElement("th");th.textContent=t;head.appendChild(th)});
+  tbl.appendChild(head);
+  if(BVIEW==="list"){
+    BOXES.forEach((b,i)=>{
+      const tr=document.createElement("tr");cell(tr,String(i+1));
+      cell(tr,b.po,b.po?"":"bad");cell(tr,b.item,b.item?"":"bad");cell(tr,b.qty,toQty(b.qty)===null?"bad":"");cell(tr,b.dc,b.dc?"":"bad");
+      const td=document.createElement("td");
+      [["改",()=>openReview({vals:b,tokens:[],raw:""},i)],["填TMS",()=>fillRow(i)],["刪",()=>{BOXES.splice(i,1);store.set("boxes",BOXES);renderBoxes()},"del"]].forEach(a=>{
+        const bt=document.createElement("button");bt.textContent=a[0];if(a[2])bt.className=a[2];bt.onclick=a[1];td.appendChild(bt)});
+      tr.appendChild(td);tbl.appendChild(tr);
+    });
+  }else if(BVIEW==="dc"){
+    const g={};
+    BOXES.forEach(b=>{const k=b.dc||"(空白)";const o=g[k]||(g[k]={dc:k,n:0,q:0,bad:0});o.n++;const q=toQty(b.qty);if(q===null)o.bad++;else o.q+=q});
+    Object.values(g).sort((a,b)=>a.dc.localeCompare(b.dc)).forEach(o=>{
+      const tr=document.createElement("tr");cell(tr,o.dc);cell(tr,o.n+" 箱");
+      cell(tr,o.q.toLocaleString()+(o.bad?"(+"+o.bad+" 箱缺數量)":""),o.bad?"bad":"");tbl.appendChild(tr);
+    });
+  }else{
+    const g={};
+    BOXES.forEach(b=>{const k=[b.po,b.item,b.dc].join("\u0001");const o=g[k]||(g[k]={po:b.po,item:b.item,dc:b.dc,n:0,q:0,bad:0});o.n++;const q=toQty(b.qty);if(q===null)o.bad++;else o.q+=q});
+    Object.values(g).sort((a,b)=>(a.po+a.item+a.dc).localeCompare(b.po+b.item+b.dc)).forEach(o=>{
+      const tr=document.createElement("tr");cell(tr,o.po);cell(tr,o.item);cell(tr,o.dc);cell(tr,String(o.n));
+      cell(tr,o.q.toLocaleString()+(o.bad?"(+"+o.bad+" 箱缺數量)":""),o.bad?"bad":"");tbl.appendChild(tr);
+    });
+  }
+  const sr=document.createElement("tr");sr.className="sum";
+  if(BVIEW==="list"){cell(sr,"");cell(sr,"合計");cell(sr,"");cell(sr,total.toLocaleString());cell(sr,BOXES.length+" 箱");cell(sr,"")}
+  else if(BVIEW==="dc"){cell(sr,"合計");cell(sr,BOXES.length+" 箱");cell(sr,total.toLocaleString())}
+  else{cell(sr,"合計");cell(sr,"");cell(sr,"");cell(sr,String(BOXES.length));cell(sr,total.toLocaleString())}
+  tbl.appendChild(sr);
+  wrap.appendChild(tbl);
+}
+function fillRow(i){
+  const b=BOXES[i];const payload=JSON.stringify({tms:1,item:b.item,po:b.po,dc:b.dc,qty:b.qty});
+  if(window.Android){window.Android.fill(payload);return}
+  try{navigator.clipboard.writeText(payload);toast("已複製")}catch(e){toast("此環境只有 App 內可直接填入")}
+}
+$("tabOne").onclick=()=>setMode("one");
+$("tabBox").onclick=()=>setMode("box");
+$("btnShot").onclick=()=>shot();
+$("bvList").onclick=()=>{BVIEW="list";renderBoxes()};
+$("bvSum").onclick=()=>{BVIEW="sum";renderBoxes()};
+$("bvDc").onclick=()=>{BVIEW="dc";renderBoxes()};
+$("btnBoxClear").onclick=()=>{if(BOXES.length&&confirm("確定清空全部 "+BOXES.length+" 箱資料?")){BOXES=[];store.set("boxes",BOXES);renderBoxes()}};
+
+// 設定
+$("btnSet").onclick=()=>{$("optPrefix").checked=cfg.usePrefix;$("rules").value=JSON.stringify(cfg.rules,null,1);$("dlg").showModal()};
+$("rClose").onclick=()=>$("dlg").close();
+$("rSave").onclick=()=>{
+  try{const r=JSON.parse($("rules").value);cfg={usePrefix:$("optPrefix").checked,rules:r};store.set("cfg",cfg);$("dlg").close();toast("已儲存")}
+  catch(e){toast("規則 JSON 格式錯誤")}
+};
+
+renderFields();renderChips();applyAim();renderBoxes();
+if(window.Android){$("btnCopy").textContent="填入 TMS"}
+else if("serviceWorker" in navigator&&window.isSecureContext)navigator.serviceWorker.register("sw.js").catch(()=>{});
+</script>
+</body>
+</html>
