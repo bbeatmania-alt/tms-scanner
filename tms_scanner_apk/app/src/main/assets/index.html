@@ -109,6 +109,7 @@ table.bt tr.sum td{background:#e8f5e9;font-weight:700;border-top:2px solid #2e7d
   <section class="card" id="boxCtl" style="display:none;align-self:start">
   <h3>外箱彙整:先連續拍照存檔,再一次辨識 PO / Item / QTY / D/C</h3>
   <div class="row"><button class="btn ok" id="btnShot">拍照存檔</button><button class="btn" id="btnRecAll">全部辨識</button></div>
+  <label class="opt" style="display:block;margin:8px 0;font-size:17px"><input type="checkbox" id="optLive" style="width:22px;height:22px;vertical-align:middle"> 即時掃描入箱(像單筆填入:標籤四欄條碼讀齊就自動加一筆,免按拍照)</label>
   <label class="opt" style="display:block;margin:8px 0;font-size:17px"><input type="checkbox" id="optDup" style="width:22px;height:22px;vertical-align:middle"> 拍到相同標籤時提醒(疑似重複)</label>
   <label class="opt" style="display:block;margin:8px 0;font-size:17px"><input type="checkbox" id="optAuto" style="width:22px;height:22px;vertical-align:middle"> 拍一張辨識一張(拍完自動辨識,可繼續拍下一張)</label>
   <div id="boxStatus"></div>
@@ -128,6 +129,8 @@ table.bt tr.sum td{background:#e8f5e9;font-weight:700;border-top:2px solid #2e7d
 <dialog id="dlg">
   <h3>設定</h3>
   <p style="margin:6px 0"><b>廠商格式:</b><select id="vendSel" style="font-size:17px;padding:6px"><option value="auto">自動</option><option value="zc">志超</option><option value="xq">欣強</option></select> <small>(選了廠商,就依該廠商標籤的版面讀取欄位)</small></p>
+  <p style="margin:6px 0"><b>欄位格式:</b><small>X=任一英數字,其他字元照寫;多種格式用逗號分隔(例如 XXXX,XXXXXX)</small></p>
+  <p style="margin:4px 0">Item <input id="fmtItem" style="font-size:17px;padding:5px;width:150px"> &nbsp;PO <input id="fmtPo" style="font-size:17px;padding:5px;width:170px"> &nbsp;D/C <input id="fmtDc" style="font-size:17px;padding:5px;width:120px"></p>
   <label><input type="checkbox" id="optPrefix"> 使用標籤前綴自動分欄(P/N→Item、P/O→PO、D/C→D/C、QTY 或 數量→QTY)</label>
   <p><small>前綴規則(JSON,格式 {"前綴":"欄位"}):</small></p>
   <textarea id="rules"></textarea>
@@ -219,7 +222,7 @@ function vendorLive(list){
   const nums=[],now=Date.now();let last=null;
   list.forEach(b=>{
     const v=String(b.rawValue||b.text||"").trim();if(!v)return;
-    if(PO_STRICT.test(v)||/^K\d{5}$/i.test(v)){setVendorVal("po",v.replace(/^[1I]P/i,"TP"));last=b}
+    if(PO_STRICT.test(v)){setVendorVal("po",v.replace(/^[1I]P/i,"TP"));last=b}
     else if(ITEM_STRICT.test(v)){setVendorVal("item",v);last=b}
     else if(/^\d{1,7}$/.test(v)){nums.push({v,y:yOf(b),b})}
   });
@@ -251,7 +254,7 @@ function onCode(raw){
   if(p&&FIELDS.some(f=>f.k===p.k)){S.vals[p.k]=clean(p.k,p.v);toast(`${FIELDS.find(f=>f.k===p.k).n}:${S.vals[p.k]}`)}
   else{
     // 條碼沒有前綴時,先看長相判斷是哪一欄,不再單純塞進黃框的欄位
-    const kind=PO_STRICT.test(v)||/^K\d{5}$/i.test(v)?"po":ITEM_STRICT.test(v)?"item":/^\d{1,7}$/.test(v)?"num":"other";
+    const kind=PO_STRICT.test(v)?"po":ITEM_STRICT.test(v)?"item":/^\d{1,7}$/.test(v)?"num":"other";
     const nm=k=>FIELDS.find(f=>f.k===k).n;
     if(kind==="po"||kind==="item"){
       S.vals[kind]=clean(kind,kind==="po"?v.replace(/^[1I]P/i,"TP"):v);toast(`${nm(kind)}:${S.vals[kind]}`);
@@ -369,8 +372,12 @@ async function startCam(){
     clearInterval(S.timer);
     let busy=false;
     S.timer=setInterval(async()=>{
-      if(busy||v.readyState<2||MODE==="box")return;busy=true;
-      try{const r=await d.detect(v);if(VENDOR!=="auto"&&r.length)vendorLive(r);else r.forEach(b=>{onCode(b.rawValue);showHit(b)})}catch(e){}
+      if(busy||v.readyState<2||(MODE==="box"&&!$("optLive").checked))return;busy=true;
+      try{
+        const r=await d.detect(v);
+        if(MODE==="box")await boxLive(r,v);
+        else if(VENDOR!=="auto"&&r.length)vendorLive(r);else r.forEach(b=>{onCode(b.rawValue);showHit(b)});
+      }catch(e){}
       busy=false;
     },180);
   }catch(e){msg.style.display="flex";msg.textContent=e.message||String(e)}
@@ -512,8 +519,17 @@ function lev(a,b){
 const KW={po:/^(P[\/I|l1]?O|PO#|PO\.?NO\.?|PURCHASE|C\.?PO|CPO)$/i,item:/^(P[\/I|l1]?N|\/N|ITEM|ITEM#|PART|PART#|PARTNO\.?|ITEMNO\.?|C\.?PN|CPN)$/i,qty:/^(Q?'?TY\.?|QUANTITY|QTY\.?)$/i,dc:/^(D[\/I|l]C|DATECODE|DATE|WEEKCODE|WEEK)$/i};
 const VAL={po:/^(?=.*\d)[A-Z0-9][A-Z0-9\-]{4,}$/i,item:/^(?=.*\d)[A-Z0-9][A-Z0-9\-\.\/]{3,}$/i,qty:/^\d[\d,]*$/,dc:/^(?=.*\d)[A-Z0-9][A-Z0-9\-]{2,7}$/i};
 const SKIPW=/^(NO\.?|NUMBER|#|CODE|:|：)$/i;
-const PO_STRICT=/^[T1I]P\d{2}[A-Z0-9]\d{5}$/i;
-const ITEM_STRICT=/^\d{2}-\d{4}[A-Z0-9\-]*$/i;
+// ---- 欄位格式(可在設定修改):X=任一英數字,其他字元照寫;多種格式用逗號分隔,例如 XXXX,XXXXXX ----
+const FMT_DEF={item:"XX-XXXX",po:"TPXXXXXXXX",dc:"XXXX"};
+let FMT=Object.assign({},FMT_DEF,store.get("fmt",{}));
+function fmtRes(p){return String(p||"").split(/[,，|]/).map(x=>x.trim()).filter(Boolean).map(x=>new RegExp("^"+x.split("").map(ch=>/[Xx]/.test(ch)?"[A-Z0-9]":ch.replace(/[.*+?^${}()|[\]\\\/-]/g,"\\$&")).join("")+"$","i"))}
+let PO_STRICT,ITEM_STRICT,DC_FMT;
+function buildFmt(){
+  const mk=(p,fix)=>{const rs=fmtRes(p);return {test(v){v=String(v||"");return rs.some(r=>r.test(v)||(fix&&r.test(fix(v))))}}};
+  PO_STRICT=mk(FMT.po||FMT_DEF.po,v=>v.replace(/^[1I]P/i,"TP"));ITEM_STRICT=mk(FMT.item||FMT_DEF.item);DC_FMT=mk(FMT.dc||FMT_DEF.dc);
+}
+buildFmt();
+function fmtOk(k,v){const o={po:PO_STRICT,item:ITEM_STRICT,dc:DC_FMT}[k];return !o||o.test(v)}
 function parseLabel(words,codes,rawText,hits){
   const norm=t=>t.replace(/^[:：\(\[\{]+|[:：\)\]\}\.,;]+$/g,"");
   const isKey=w=>Object.values(KW).some(r=>r.test(norm(w.t)));
@@ -581,7 +597,7 @@ function parseLabel(words,codes,rawText,hits){
   })();
   // PO 格式驗證:TPyyXnnnnn、Knnnnn、8~12 位數字;文字辨識出怪字串寧可留空(會跳出辨識異常),也不要填錯
   (function(){
-    const PO_OK=v=>PO_STRICT.test(v)||/^K\d{5}$/i.test(v)||/^\d{8,12}$/.test(v);
+    const PO_OK=v=>PO_STRICT.test(v)||/^\d{8,12}$/.test(v);
     if(vals.po&&!PO_OK(vals.po)){const t=toks.find(PO_OK);vals.po=t?(/^[1I]P/i.test(t)&&PO_STRICT.test(t)?t.replace(/^[1I]P/i,"TP"):t):""}
   })();
   // 與條碼交叉比對:OCR 差 1~2 個字時以條碼為準;OCR 沒找到的欄位用前綴規則補
@@ -596,6 +612,7 @@ function parseLabel(words,codes,rawText,hits){
     }
   });
   vals.qty=vals.qty.replace(/,/g,"");
+  ["item","po","dc"].forEach(k=>{if(vals[k]&&!fmtOk(k,vals[k]))vals[k]=""});   // 不符合設定格式的值不填
   return {vals,tokens:[...new Set([...(codes||[]),...toks])].slice(0,30),raw:rawText||""};
 }
 // ---- 照片庫(IndexedDB):先拍照存檔,之後再辨識 ----
@@ -753,6 +770,48 @@ function nextAbnormal(){
 }
 // ---- 拍一張辨識一張:背景排隊辨識,不擋住下一張拍照 ----
 let RQ=Promise.resolve(),RQN=0;
+// ---- 外箱彙整「即時掃描入箱」:跟單筆填入一樣讀條碼;四欄讀齊就自動加一筆(含照片),拿開標籤後才會接受下一箱 ----
+let LV={},LV_ARMED=true,LV_EMPTY=0,LV_LAST=0;
+async function grabLive(v){   // 擷取目前畫面
+  const cv=document.createElement("canvas"),sc=Math.min(1,1600/v.videoWidth);
+  cv.width=Math.round(v.videoWidth*sc);cv.height=Math.round(v.videoHeight*sc);
+  cv.getContext("2d").drawImage(v,0,0,cv.width,cv.height);return cv;
+}
+function mapCodes(list,into){   // 條碼 → 欄位(長相 + 廠商版面:數字條碼由上到下 QTY、D/C)
+  const V=VENDORS[VENDOR],order=(V&&V.numOrder)||["qty","dc"],nums=[];
+  list.forEach(b=>{
+    const v=String(b.rawValue||b.text||"").trim();if(!v)return;
+    if(PO_STRICT.test(v))into.po=v.replace(/^[1I]P/i,"TP");
+    else if(ITEM_STRICT.test(v))into.item=v;
+    else if(/^\d{1,7}$/.test(v)){const bb=b.boundingBox||b.box||{};nums.push({v,y:bb.y!==undefined?bb.y:(bb.top||0)})}
+  });
+  nums.sort((a,b)=>a.y-b.y);
+  if(nums.length>=2)nums.slice(0,order.length).forEach((n,i)=>{into[order[i]]=n.v});
+}
+async function boxLive(list,v){
+  const now=Date.now();
+  if(!list.length){if(++LV_EMPTY>=4){LV_ARMED=true;LV={}}return}   // 畫面沒條碼一小段時間 = 標籤拿開了
+  LV_EMPTY=0;
+  if(!LV_ARMED||now-LV_LAST<1200)return;
+  mapCodes(list,LV);
+  const names={po:"PO",item:"Item",qty:"QTY",dc:"D/C"};
+  bstatus("即時掃描:"+["po","item","qty","dc"].map(k=>names[k]+(LV[k]?"✓":"…")).join("  "));
+  if(!(LV.po&&LV.item&&LV.qty&&LV.dc))return;
+  LV_ARMED=false;LV_LAST=now;
+  const cv=await grabLive(v);
+  const blob=await new Promise(r=>cv.toBlob(r,"image/jpeg",.88));
+  const tc=document.createElement("canvas"),k=Math.min(1,560/cv.width);
+  tc.width=Math.round(cv.width*k);tc.height=Math.round(cv.height*k);tc.getContext("2d").drawImage(cv,0,0,tc.width,tc.height);
+  const sx=cv.width/(v.videoWidth||cv.width);
+  const hits=list.map(b=>{const bb=b.boundingBox||b.box;return bb?{text:String(b.rawValue||b.text),x0:bb.x*sx,y0:bb.y*sx,x1:(bb.x+bb.width)*sx,y1:(bb.y+bb.height)*sx}:null}).filter(Boolean);
+  const rec={t:now,blob,thumb:tc.toDataURL("image/jpeg",.6),status:"done",po:LV.po,item:LV.item,qty:LV.qty,dc:LV.dc,raw:"(即時掃描)",tokens:[],hits,W:cv.width,H:cv.height,q:"ok"};
+  LV={};
+  try{rec.id=await dbPut(rec)}catch(e){}
+  PH.push(rec);renderBoxes();
+  if(navigator.vibrate)navigator.vibrate([60,40,60]);
+  bstatus(`✓ 已加入第 ${PH.length} 箱:${rec.po} / ${rec.item} / ${rec.qty} / ${rec.dc}。請換下一箱(先把標籤移開畫面)`);
+  toast("已加入第 "+PH.length+" 箱");
+}
 function afterShot(rec,j){
   if(!$("optAuto").checked)return;
   if(j&&!j.ok){bstatus("這張品質不佳,未自動辨識(可刪除重拍,或之後按「辨識」)");return}
@@ -826,6 +885,7 @@ function vendorText(text,V,vals,override){   // 用廠商固定寫法從整段�
   for(const k of ["item","po","qty","dc"]){
     if(vals[k]&&!override)continue;const m=V.re[k].exec(text);if(!m)continue;
     let v=m[1].toUpperCase();if(k==="po")v="T"+v.slice(1);
+    if(!fmtOk(k,v))continue;
     vals[k]=v;got.push(k);
   }
   return got;
@@ -1098,6 +1158,7 @@ function fillRow(b){
 $("imgClose").onclick=()=>{$("imgDlg").close();if(IMGURL){URL.revokeObjectURL(IMGURL);IMGURL=null}};
 $("tabOne").onclick=()=>setMode("one");
 $("tabBox").onclick=()=>setMode("box");
+$("optLive").checked=!!store.get("liveBox",false);$("optLive").onchange=()=>{store.set("liveBox",$("optLive").checked);LV={};LV_ARMED=true;bstatus($("optLive").checked?"即時掃描入箱:把標籤四個條碼同時對進畫面":"")};
 $("optOcr").checked=!!store.get("ocrOnly",true);$("optOcr").onchange=()=>store.set("ocrOnly",$("optOcr").checked);
 $("optAuto").checked=!!store.get("autoRec",false);$("optAuto").onchange=()=>store.set("autoRec",$("optAuto").checked);
 $("optDup").checked=store.get("dupWarn",false);$("optDup").onchange=()=>{store.set("dupWarn",$("optDup").checked);renderBoxes()};
@@ -1153,9 +1214,10 @@ $("btnBoxClear").onclick=async()=>{
 (async()=>{try{PH=(await dbAll()).sort((a,b)=>a.t-b.t);renderBoxes();if(PH.length)bstatus(`已載入 ${PH.length} 張照片,待辨識 ${pendingCount()} 張`)}catch(e){bstatus("無法讀取已存照片:"+(e.message||e))}})();
 
 // 設定
-$("btnSet").onclick=()=>{$("optPrefix").checked=cfg.usePrefix;$("rules").value=JSON.stringify(cfg.rules,null,1);$("dlg").showModal()};
+$("btnSet").onclick=()=>{$("fmtItem").value=FMT.item;$("fmtPo").value=FMT.po;$("fmtDc").value=FMT.dc;$("optPrefix").checked=cfg.usePrefix;$("rules").value=JSON.stringify(cfg.rules,null,1);$("dlg").showModal()};
 $("rClose").onclick=()=>$("dlg").close();
 $("rSave").onclick=()=>{
+  FMT={item:$("fmtItem").value.trim()||FMT_DEF.item,po:$("fmtPo").value.trim()||FMT_DEF.po,dc:$("fmtDc").value.trim()||FMT_DEF.dc};store.set("fmt",FMT);buildFmt();
   try{const r=JSON.parse($("rules").value);cfg={usePrefix:$("optPrefix").checked,rules:r};store.set("cfg2",cfg);$("dlg").close();toast("已儲存")}
   catch(e){toast("規則 JSON 格式錯誤")}
 };
