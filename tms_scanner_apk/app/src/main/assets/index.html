@@ -78,6 +78,7 @@ table.bt tr.sum td{background:#e8f5e9;font-weight:700;border-top:2px solid #2e7d
     <div id="aimRow"><small>掃描框:</small><button data-p="s">小</button><button data-p="m">中</button><button data-p="l">大</button><button data-p="f">全畫面</button><button data-p="r">重設</button><small>(可拖動框,拖四角圓點調整大小;只辨識框內條碼)</small></div>
     <div class="row">
       <button class="btn" id="btnCam">開啟相機</button>
+      <button class="btn ok" id="btnSnap">拍照</button>
       <button class="btn sec" id="btnTorch" style="display:none">手電筒</button>
       <label class="btn sec" style="text-align:center">拍照辨識<input id="file" type="file" accept="image/*" capture="environment" hidden></label>
     </div>
@@ -644,6 +645,25 @@ $("imgClose").onclick=()=>{$("imgDlg").close();if(IMGURL){URL.revokeObjectURL(IM
 $("tabOne").onclick=()=>setMode("one");
 $("tabBox").onclick=()=>setMode("box");
 $("btnShot").onclick=()=>takePhoto();
+// 相機旁的「拍照」按鈕:外箱模式=拍照存檔;單筆模式=定格後辨識條碼
+$("btnSnap").onclick=async()=>{
+  if(MODE==="box"){takePhoto();return}
+  if(!S.stream){toast("請先按「開啟相機」");return}
+  const v=$("v");if(!v.videoWidth){toast("相機尚未就緒");return}
+  if(BUSY)return;BUSY=true;
+  try{
+    const cv=document.createElement("canvas"),sc=Math.min(1,2000/v.videoWidth);
+    cv.width=Math.round(v.videoWidth*sc);cv.height=Math.round(v.videoHeight*sc);
+    cv.getContext("2d").drawImage(v,0,0,cv.width,cv.height);
+    if(navigator.vibrate)navigator.vibrate(40);
+    freezeOn(cv.toDataURL("image/jpeg",.6),"辨識中…");
+    const r=await bandScanBoxes(cv);
+    if(!r.length)toast("照片中找不到條碼,請靠近一點再拍");
+    r.forEach(b=>onCode(b.text));
+    setTimeout(freezeOff,700);
+  }catch(e){toast("拍照辨識失敗:"+(e.message||e));freezeOff()}
+  BUSY=false;
+};
 $("btnRecAll").onclick=()=>recognizeAll();
 $("bvList").onclick=()=>{BVIEW="list";renderBoxes()};
 $("bvSum").onclick=()=>{BVIEW="sum";renderBoxes()};
