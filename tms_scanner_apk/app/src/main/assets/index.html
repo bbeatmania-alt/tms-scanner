@@ -34,6 +34,9 @@ h3{margin:4px 0 8px;font-size:16px;color:#455a64}
 #chips{display:flex;flex-wrap:wrap;gap:8px;min-height:44px}
 .chip{background:#e3f2fd;border:1px solid #90caf9;border-radius:20px;padding:8px 14px;font-size:17px}
 .chip.used{background:#e8f5e9;border-color:#a5d6a7}
+#abn{display:none;position:fixed;inset:0;z-index:20;background:rgba(0,0,0,.55);align-items:center;justify-content:center}#abn.on{display:flex}#abn .box{background:#fff;border-radius:14px;width:min(560px,92vw);max-height:86vh;overflow:auto;padding:18px;border-top:8px solid #c62828}#abn h2{margin:0 0 8px;color:#c62828;font-size:24px}#abn .why{font-size:19px;margin:8px 0;line-height:1.5}#abn img{max-width:100%;max-height:34vh;border-radius:8px;border:1px solid #ccc;display:block;margin:8px auto}#abn .acts{display:flex;gap:10px;flex-wrap:wrap;margin-top:12px}#abn .acts button{flex:1;min-width:120px;font-size:19px;padding:12px;border:0;border-radius:10px;color:#fff;background:#1565c0}#abn .acts .d{background:#c62828}#abn .acts .l{background:#78909c}
+#boxList td.bad{white-space:pre-line}
+#dup{display:none;position:fixed;inset:0;z-index:21;background:rgba(0,0,0,.55);align-items:center;justify-content:center}#dup.on{display:flex}#dup .box{background:#fff;border-radius:14px;width:min(720px,94vw);max-height:90vh;overflow:auto;padding:18px;border-top:8px solid #ef6c00}#dup h2{margin:0 0 6px;color:#e65100;font-size:24px}#dup .why{font-size:18px;margin:6px 0}#dup .pair{display:flex;gap:10px}#dup .pair div{flex:1;text-align:center;font-weight:700}#dup .pair img{width:100%;max-height:32vh;object-fit:contain;border:2px solid #ccc;border-radius:8px;background:#eee}#dup .acts{display:flex;gap:10px;flex-wrap:wrap;margin-top:12px}#dup .acts button{flex:1;min-width:130px;font-size:18px;padding:12px;border:0;border-radius:10px;color:#fff;background:#1565c0}#dup .acts .d{background:#c62828}#dup .acts .l{background:#78909c}
 #toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:#323232;color:#fff;padding:12px 22px;border-radius:24px;font-size:17px;opacity:0;transition:opacity .25s;pointer-events:none;z-index:9}
 #toast.show{opacity:1}
 dialog{border:0;border-radius:14px;padding:16px;width:min(560px,94vw)}
@@ -55,6 +58,7 @@ table.bt button{border:0;border-radius:6px;padding:7px 9px;margin:2px;font-size:
 table.bt button.del{background:#ffcdd2}
 #boxWrap{max-height:46vh;overflow:auto}
 #freeze{display:none;position:absolute;inset:0;width:100%;height:100%;object-fit:cover;z-index:2;background:#000}
+#shotMsg{display:none;position:absolute;left:8px;right:8px;top:8px;z-index:4;padding:10px 12px;border-radius:8px;color:#fff;font-size:18px;font-weight:700;text-align:center}#shotMsg.ok{background:rgba(46,125,50,.93)}#shotMsg.warn{background:rgba(198,40,40,.95)}#shotMsg button{margin-left:10px;font-size:15px;padding:4px 10px;border:0;border-radius:6px;background:#fff;color:#c62828;font-weight:700}
 #freezeMsg{display:none;position:absolute;left:0;right:0;bottom:0;z-index:3;background:rgba(0,0,0,.65);color:#fff;padding:10px;text-align:center;font-size:17px;pointer-events:none}
 #camWrap.frozen #aim{display:none}
 #aim::before{content:"ROI";position:absolute;left:0;top:0;background:#ffeb3b;color:#333;font-size:12px;font-weight:700;padding:0 7px;border-radius:0 0 6px 0}
@@ -74,7 +78,7 @@ table.bt tr.sum td{background:#e8f5e9;font-weight:700;border-top:2px solid #2e7d
 <header><h1>TMS 條碼掃描</h1><div class="tabs"><button class="tab on" id="tabOne">單筆填入</button><button class="tab" id="tabBox">外箱彙整</button><button id="btnSet">設定</button></div></header>
 <main>
   <section class="card">
-    <div id="camWrap"><video id="v" playsinline muted></video><div id="hits"></div><img id="freeze" alt=""><div id="freezeMsg"></div><div id="aim"><i class="hd" data-c="nw"></i><i class="hd" data-c="ne"></i><i class="hd" data-c="sw"></i><i class="hd" data-c="se"></i></div><div id="camMsg">點「開啟相機」開始掃描</div></div>
+    <div id="camWrap"><video id="v" playsinline muted></video><div id="hits"></div><img id="freeze" alt=""><div id="freezeMsg"></div><div id="shotMsg"></div><div id="aim"><i class="hd" data-c="nw"></i><i class="hd" data-c="ne"></i><i class="hd" data-c="sw"></i><i class="hd" data-c="se"></i></div><div id="camMsg">點「開啟相機」開始掃描</div></div>
     <div id="aimRow"><small>掃描框:</small><button data-p="s">小</button><button data-p="m">中</button><button data-p="l">大</button><button data-p="f">全畫面</button><button data-p="r">重設</button><small>(可拖動框,拖四角圓點調整大小;只辨識框內條碼)</small></div>
     <div class="row">
       <button class="btn" id="btnCam">開啟相機</button>
@@ -98,13 +102,17 @@ table.bt tr.sum td{background:#e8f5e9;font-weight:700;border-top:2px solid #2e7d
 <section class="card" id="boxCard" style="display:none;margin:0 12px 12px">
   <h3>外箱彙整:先連續拍照存檔,再一次辨識 PO / Item / QTY / D/C</h3>
   <div class="row"><button class="btn ok" id="btnShot">拍照存檔</button><button class="btn" id="btnRecAll">全部辨識</button></div>
+  <label class="opt" style="display:block;margin:8px 0;font-size:17px"><input type="checkbox" id="optDup" style="width:22px;height:22px;vertical-align:middle"> 拍到相同標籤時提醒(疑似重複)</label>
+  <label class="opt" style="display:block;margin:8px 0;font-size:17px"><input type="checkbox" id="optAuto" style="width:22px;height:22px;vertical-align:middle"> 拍一張辨識一張(拍完自動辨識,可繼續拍下一張)</label>
   <div id="boxStatus"></div>
   <div id="review" style="display:none"></div>
   <div class="bv"><button id="bvList" class="on">逐箱明細</button><button id="bvSum">彙總</button><button id="bvDc">依 D/C</button></div>
   <div id="boxWrap"><div id="boxList"></div></div>
-  <div id="boxTotal"></div>
-  <div class="row"><button class="btn warn" id="btnBoxClear">清空全部</button></div>
+  <div id="boxTotal"></div><div id="dupSum" style="display:none;background:#fff3e0;border:2px solid #ef6c00;border-radius:10px;padding:10px;font-size:18px;font-weight:700;color:#e65100;margin:6px 0"></div>
+  <div class="row"><button class="btn ok" id="btnXlsx">匯出 Excel</button><button class="btn warn" id="btnBoxClear">清空全部</button></div>
 </section>
+<div id="abn"><div class="box"><h2>⚠ 辨識異常</h2><div class="why" id="abnWhy"></div><img id="abnImg" alt=""><div class="acts" id="abnActs"></div></div></div>
+<div id="dup"><div class="box"><h2>⚠ 疑似重複拍到</h2><div class="why" id="dupWhy"></div><div class="pair"><div>先拍的<img id="dupA" alt=""><span id="dupAn"></span></div><div>這張<img id="dupB" alt=""><span id="dupBn"></span></div></div><div class="acts" id="dupActs"></div></div></div>
 <div id="toast"></div>
 <dialog id="imgDlg"><div style="position:relative"><img id="imgBig" alt="" style="display:block"><div id="imgOv" class="pov"></div></div><div class="row"><button class="btn sec" id="imgClose">關閉</button></div></dialog>
 <dialog id="dlg">
@@ -382,7 +390,7 @@ async function bandScanBoxes(cv){
   const found=new Map(),W=cv.width,H=cv.height;
   try{
     const Z=window.ZXing,reader=zxReader();
-    const bh=Math.round(H*.22),step=Math.round(H*.09);
+    const bh=Math.round(H*.12),step=Math.round(H*.04);
     const tmp=document.createElement("canvas"),tc=tmp.getContext("2d",{willReadFrequently:true});
     for(let y=0;y<H-20;y+=step){
       const hh=Math.min(bh,H-y);if(hh<40)break;
@@ -418,12 +426,13 @@ function lev(a,b){
   return d[m][n];
 }
 // 從 OCR 文字(含座標)找出欄位:先找欄位名稱,再取它右邊、正下方、左邊最近且格式合理的字
-const KW={po:/^(P\/?O|PO#|PO\.?NO\.?|PURCHASE)$/i,item:/^(P\/?N|ITEM|ITEM#|PART|PART#|PARTNO\.?|ITEMNO\.?)$/i,qty:/^(Q'?TY\.?|QUANTITY)$/i,dc:/^(D[\/I]C|DATECODE|DATE)$/i};
+const KW={po:/^(P[\/I|l1]?O|PO#|PO\.?NO\.?|PURCHASE|C\.?PO|CPO)$/i,item:/^(P[\/I|l1]?N|\/N|ITEM|ITEM#|PART|PART#|PARTNO\.?|ITEMNO\.?|C\.?PN|CPN)$/i,qty:/^(Q?'?TY\.?|QUANTITY|QTY\.?)$/i,dc:/^(D[\/I|l]C|DATECODE|DATE|WEEKCODE|WEEK)$/i};
 const VAL={po:/^(?=.*\d)[A-Z0-9][A-Z0-9\-]{4,}$/i,item:/^(?=.*\d)[A-Z0-9][A-Z0-9\-\.\/]{3,}$/i,qty:/^\d[\d,]*$/,dc:/^(?=.*\d)[A-Z0-9][A-Z0-9\-]{2,7}$/i};
 const SKIPW=/^(NO\.?|NUMBER|#|CODE|:|：)$/i;
+const PO_STRICT=/^[T1I]P\d{2}[A-Z0-9]\d{5}$/i;
 const ITEM_STRICT=/^\d{2}-\d{4}[A-Z0-9\-]*$/i;
-function parseLabel(words,codes,rawText){
-  const norm=t=>t.replace(/^[:：]+|[:：]+$/g,"");
+function parseLabel(words,codes,rawText,hits){
+  const norm=t=>t.replace(/^[:：\(\[\{]+|[:：\)\]\}\.,;]+$/g,"");
   const isKey=w=>Object.values(KW).some(r=>r.test(norm(w.t)));
   const ws=[];
   (words||[]).filter(w=>w.text&&w.text.trim()).forEach(w=>{
@@ -450,6 +459,48 @@ function parseLabel(words,codes,rawText){
   });
   const toks=[...new Set(ws.map(w=>norm(w.t)).filter(t=>t.length>=3&&!isKey({t})&&/[A-Za-z0-9]/.test(t)))];
   if(!vals.item){const t=toks.find(t=>ITEM_STRICT.test(t));if(t)vals.item=t}
+  if(!vals.po){const t=toks.find(t=>PO_STRICT.test(t));if(t)vals.po=t.replace(/^[1I]P/i,"TP")}
+  if(vals.po&&/^[1I]P\d{2}[A-Z]\d{5}$/i.test(vals.po))vals.po=vals.po.replace(/^[1I]P/i,"TP");
+  // 條碼是最準的資料來源:依「最近的欄位名稱」或「格式」判斷每個條碼屬於哪個欄位,覆蓋文字辨識的結果
+  (function(){
+    const H=(hits||[]).filter(h=>h&&h.text&&String(h.text).trim());
+    if(!H.length)return;
+    const DC_RE=/^2\d(0[1-9]|[1-4]\d|5[0-3])$/,DC6=/^2\d(0[1-9]|1[0-2])(0[1-9]|[12]\d|3[01])$/;
+    const cand={po:[],item:[],dc:[],qty:[]};
+    H.forEach((h,i)=>{
+      const t=norm(String(h.text).trim());
+      let kf=null,ks=Infinity;
+      Object.keys(KW).forEach(f=>{ws.filter(k=>KW[f].test(norm(k.t))).forEach(k=>{
+        const hh2=Math.max(1,k.y1-k.y0),dy=Math.abs((h.y0+h.y1)/2-(k.y0+k.y1)/2);
+        let s=Infinity;
+        if(dy<=Math.max(hh2,h.y1-h.y0)*.9&&h.x0>=k.x1-hh2*.5)s=h.x0-k.x1;
+        else if(h.y0>=k.y1-hh2*.3&&h.y0-k.y1<=hh2*4&&Math.abs(h.x0-k.x0)<hh2*8)s=5000+(h.y0-k.y1)+Math.abs(h.x0-k.x0);
+        if(s<ks){ks=s;kf=f}
+      })});
+      let f=null;
+      if(PO_STRICT.test(t)||/^K\d{5}$/.test(t))f="po";
+      else if(ITEM_STRICT.test(t))f="item";
+      else if(/^\d{1,7}$/.test(t)||DC6.test(t)){
+        if(kf==="dc"||kf==="qty")f=kf;
+        else f=(DC_RE.test(t)||DC6.test(t))?"dc":"qty";
+      }else if(kf&&VAL[kf].test(t)&&kf!=="item"&&kf!=="po")f=kf;
+      if(f&&f==="item"&&!ITEM_STRICT.test(t))return;
+      if(f)cand[f].push({t,ks,i});
+    });
+    if(!cand.dc.length&&cand.qty.length>=2){
+      const i=cand.qty.findIndex(x=>DC_RE.test(x.t)||DC6.test(x.t));
+      if(i>=0&&cand.qty.some((x,j)=>j!==i&&!DC_RE.test(x.t)))cand.dc.push(cand.qty.splice(i,1)[0]);
+    }
+    Object.keys(cand).forEach(f=>{
+      const c=cand[f];if(!c.length)return;
+      vals[f]=c[0].t;   // 同一欄位有多個時取最上面那個(多張標籤疊在一起時以最上面為準)
+    });
+  })();
+  // PO 格式驗證:TPyyXnnnnn、Knnnnn、8~12 位數字;文字辨識出怪字串寧可留空(會跳出辨識異常),也不要填錯
+  (function(){
+    const PO_OK=v=>PO_STRICT.test(v)||/^K\d{5}$/i.test(v)||/^\d{8,12}$/.test(v);
+    if(vals.po&&!PO_OK(vals.po)){const t=toks.find(PO_OK);vals.po=t?(/^[1I]P/i.test(t)&&PO_STRICT.test(t)?t.replace(/^[1I]P/i,"TP"):t):""}
+  })();
   // 與條碼交叉比對:OCR 差 1~2 個字時以條碼為準;OCR 沒找到的欄位用前綴規則補
   (codes||[]).forEach(c=>{
     const p=byPrefix(c);
@@ -480,11 +531,158 @@ const isNew=p=>p.status==="new";
 const needsCheck=p=>p.status==="done"&&BF.some(f=>!p[f.k]);
 const pendingCount=()=>PH.filter(isNew).length;
 
+// ---- 拍照品質檢查:亮度 + 清晰度(拉普拉斯變異數)+ 條碼是否讀得到 ----
+function grayStats(g,w,h){
+  let sum=0;for(let i=0;i<g.length;i++)sum+=g[i];
+  const mean=sum/g.length;
+  let n=0,s1=0,s2=0;
+  for(let y=1;y<h-1;y++)for(let x=1;x<w-1;x++){
+    const i=y*w+x,l=4*g[i]-g[i-1]-g[i+1]-g[i-w]-g[i+w];
+    s1+=l;s2+=l*l;n++;
+  }
+  const m=s1/n;return {mean,sharp:s2/n-m*m};
+}
+function photoQuality(cv){
+  const w=480,h=Math.max(8,Math.round(cv.height*w/cv.width));
+  const t=document.createElement("canvas");t.width=w;t.height=h;
+  const c=t.getContext("2d",{willReadFrequently:true});c.drawImage(cv,0,0,w,h);
+  const d=c.getImageData(0,0,w,h).data,g=new Float32Array(w*h);
+  for(let i=0;i<g.length;i++)g[i]=.299*d[i*4]+.587*d[i*4+1]+.114*d[i*4+2];
+  return grayStats(g,w,h);
+}
+// 回傳 {ok,msg}:先看亮度、清晰度,再看有沒有讀到條碼
+function judgeShot(q,nCodes){
+  if(q.mean<45)return {ok:false,msg:"✗ 太暗,請補光後重拍"};
+  if(q.mean>248)return {ok:false,msg:"✗ 過亮/反光,請換個角度重拍"};
+  if(q.sharp<40&&!nCodes)return {ok:false,msg:"✗ 畫面模糊,請對焦後重拍"};
+  if(!nCodes)return {ok:false,msg:"✗ 沒讀到條碼,請靠近一點或對準條碼"};
+  return {ok:true,msg:"✓ 清楚,讀到 "+nCodes+" 個條碼"};
+}
+function showShotMsg(j,onDel){
+  const el=$("shotMsg");el.className=j.ok?"ok":"warn";el.textContent=j.msg;el.style.display="block";
+  if(!j.ok&&onDel){const b=document.createElement("button");b.textContent="刪除這張";b.onclick=()=>{onDel();el.style.display="none"};el.appendChild(b)}
+  clearTimeout(showShotMsg.h);showShotMsg.h=setTimeout(()=>{el.style.display="none"},j.ok?2200:5000);
+}
+async function checkShot(cv,rec){
+  let hits=[];
+  try{hits=await bandScanBoxes(cv)}catch(e){}
+  const nCodes=hits.length;
+  const j=judgeShot(photoQuality(cv),nCodes);
+  j.codes=hits.map(h=>h.text);
+  if(rec){rec.q=j.ok?"ok":"bad";rec.codes=j.codes}
+  showShotMsg(j,rec?async()=>{try{await dbDel(rec.id)}catch(e){}PH=PH.filter(x=>x!==rec);renderBoxes();bstatus("已刪除,共 "+PH.length+" 張")}:null);
+  return j;
+}
+
+// ---- 疑似重複:條碼內容完全相同,或畫面幾乎一樣,就提醒(只提醒,不會自動刪除)----
+const SIGW=32,SIGH=24;
+function sigFromCanvas(cv){
+  const t=document.createElement("canvas");t.width=SIGW;t.height=SIGH;
+  const c=t.getContext("2d",{willReadFrequently:true});c.drawImage(cv,0,0,SIGW,SIGH);
+  const d=c.getImageData(0,0,SIGW,SIGH).data,g=new Float32Array(SIGW*SIGH);let m=0;
+  for(let i=0;i<g.length;i++){g[i]=.299*d[i*4]+.587*d[i*4+1]+.114*d[i*4+2];m+=g[i]}
+  m/=g.length;let v=0;for(let i=0;i<g.length;i++){g[i]-=m;v+=g[i]*g[i]}
+  const sd=Math.sqrt(v/g.length)||1;
+  return Array.from(g,x=>Math.round(Math.max(-127,Math.min(127,x/sd*32))));
+}
+function sigSim(a,b){let s=0,na=0,nb=0;for(let i=0;i<a.length;i++){s+=a[i]*b[i];na+=a[i]*a[i];nb+=b[i]*b[i]}return s/Math.sqrt((na*nb)||1)}
+function codeSim(a,b){   // 兩張照片讀到的條碼集合相似度(至少各 3 個才比)
+  if(!a||!b||a.length<3||b.length<3)return 0;
+  const A=new Set(a),B=new Set(b);let inter=0;A.forEach(x=>{if(B.has(x))inter++});
+  return inter/(A.size+B.size-inter);
+}
+function dupCompare(a,b){
+  const cs=codeSim(a.codes,b.codes),ss=(a.sig&&b.sig)?sigSim(a.sig,b.sig):0;
+  if(cs>=.9)return {dup:true,why:"兩張讀到的條碼內容完全相同"};
+  if(ss>=.85)return {dup:true,why:"兩張畫面幾乎一模一樣(相似度 "+Math.round(ss*100)+"%)"};
+  return {dup:false};
+}
+const rankOf=r=>PH.indexOf(r)+1;
+const isDup=r=>!!r.dupOf&&!r.dupOk&&$("optDup").checked&&PH.some(x=>x.id===r.dupOf);   // 沒勾選「拍到相同標籤時提醒」就完全不標示
+function findDup(rec){
+  for(let i=PH.indexOf(rec)-1;i>=0;i--){const o=PH[i],r=dupCompare(o,rec);if(r.dup)return {o,why:r.why}}
+  return null;
+}
+function closeDup(){$("dup").classList.remove("on")}
+function openDup(rec,whyText){
+  const o=PH.find(x=>x.id===rec.dupOf);if(!o){closeDup();return}
+  $("dupWhy").textContent=(whyText||rec.dupWhy||"")+"。是同一箱重複拍的嗎?";
+  $("dupA").src=o.thumb||"";$("dupB").src=rec.thumb||"";
+  $("dupAn").textContent="第 "+rankOf(o)+" 張";$("dupBn").textContent="第 "+rankOf(rec)+" 張";
+  const A=$("dupActs");A.innerHTML="";
+  const add=(t,c,f)=>{const b=document.createElement("button");b.textContent=t;if(c)b.className=c;b.onclick=f;A.appendChild(b)};
+  const del=async x=>{try{await dbDel(x.id)}catch(e){}PH=PH.filter(y=>y!==x);renderBoxes();bstatus("已刪除,共 "+PH.length+" 張");closeDup()};
+  add("刪除這張","d",()=>del(rec));
+  add("刪除先拍的","d",()=>del(o));
+  add("是不同箱,都保留","",async()=>{rec.dupOk=true;try{await dbPut(rec)}catch(e){}renderBoxes();closeDup()});
+  add("這批內容都一樣,不再提醒","l",async()=>{$("optDup").checked=false;store.set("dupWarn",false);rec.dupOk=true;try{await dbPut(rec)}catch(e){}renderBoxes();closeDup();toast("已關閉重複提醒(可在拍照區勾回)")});
+  $("dup").classList.add("on");
+  if(navigator.vibrate)navigator.vibrate([80,40,80]);
+}
+async function checkDup(rec){
+  if(!$("optDup").checked||!rec.sig)return;   // 預設關閉
+  const f=findDup(rec);
+  if(!f)return;
+  rec.dupOf=f.o.id;rec.dupWhy=f.why;
+  try{await dbPut(rec)}catch(e){}
+  renderBoxes();
+  openDup(rec,f.why);
+}
+
+// ---- 辨識異常通知:抓不到資訊時跳出視窗,一次處理一張 ----
+function abnormalWhy(rec){
+  if(rec.err)return "辨識過程出錯:"+rec.err;
+  const miss=BF.filter(f=>!rec[f.k]).map(f=>f.n);
+  const bad=rec.qty&&toQty(rec.qty)===null?["QTY 不是數字(「"+rec.qty+"」)"]:[];
+  if(miss.length===BF.length)return "完全沒有辨識到任何資訊(PO / Item / QTY / D/C 全空白)";
+  const r=[];if(miss.length)r.push("沒有辨識到:"+miss.join("、"));r.push(...bad);
+  return r.join(";");
+}
+const isAbnormal=rec=>rec.status==="done"&&(!!rec.err||BF.some(f=>!rec[f.k])||(rec.qty&&toQty(rec.qty)===null));
+let ABQ=[],ABOPEN=false;
+function notifyAbnormal(rec){if(!ABQ.includes(rec)){ABQ.push(rec);if(!ABOPEN)nextAbnormal()}}
+function nextAbnormal(){
+  const rec=ABQ.shift();
+  if(!rec){ABOPEN=false;$("abn").classList.remove("on");return}
+  if(!PH.includes(rec)){nextAbnormal();return}
+  ABOPEN=true;
+  const no=PH.indexOf(rec)+1,left=ABQ.length;
+  $("abnWhy").innerHTML="<b>第 "+no+" 張</b>:"+abnormalWhy(rec).replace(/</g,"&lt;")+(left?"<br><small>後面還有 "+left+" 張異常</small>":"");
+  $("abnImg").src=rec.thumb||"";
+  const A=$("abnActs");A.innerHTML="";
+  const add=(t,c,f)=>{const b=document.createElement("button");b.textContent=t;if(c)b.className=c;b.onclick=f;A.appendChild(b)};
+  add("核對 / 修改","",()=>{$("abn").classList.remove("on");ABOPEN=false;openReview(rec);});
+  add("刪除這張(重拍)","d",async()=>{try{await dbDel(rec.id)}catch(e){}PH=PH.filter(x=>x!==rec);renderBoxes();bstatus("已刪除,共 "+PH.length+" 張");nextAbnormal()});
+  add("稍後處理","l",nextAbnormal);
+  $("abn").classList.add("on");
+  if(navigator.vibrate)navigator.vibrate([120,60,120]);
+}
+// ---- 拍一張辨識一張:背景排隊辨識,不擋住下一張拍照 ----
+let RQ=Promise.resolve(),RQN=0;
+function afterShot(rec,j){
+  if(!$("optAuto").checked)return;
+  if(j&&!j.ok){bstatus("這張品質不佳,未自動辨識(可刪除重拍,或之後按「辨識」)");return}
+  rec._queued=true;RQN++;
+  bstatus(`已拍 ${PH.length} 張,辨識中(排隊 ${RQN})…`);
+  RQ=RQ.then(async()=>{
+    try{
+      if(!PH.includes(rec))return;           // 已被刪除
+      await getOCR();await recognizeOne(rec);
+      renderBoxes();
+      const v=BF.map(f=>f.n+" "+(rec[f.k]||"?")).join("  ");
+      bstatus((isAbnormal(rec)?"⚠ 辨識異常:":"✓ 辨識完成:")+v);
+      if(isAbnormal(rec))notifyAbnormal(rec);
+    }catch(e){rec.err=String(e.message||e);renderBoxes();bstatus("辨識失敗:"+rec.err);notifyAbnormal(rec)}
+    finally{rec._queued=false;RQN--}
+  });
+}
+let LASTSHOT=0;
 async function takePhoto(){
   if(BUSY)return;
+  if(Date.now()-LASTSHOT<900){toast("拍太快了,請稍等一下再拍下一張");return}   // 防止手停太久/連點造成同一箱拍兩張
   if(!S.stream){toast("請先按上方「開啟相機」");return}
   const v=$("v");if(!v.videoWidth){toast("相機尚未就緒");return}
-  BUSY=true;
+  BUSY=true;let released=false;
   try{
     const cv=document.createElement("canvas"),sc=Math.min(1,2600/v.videoWidth);
     cv.width=Math.round(v.videoWidth*sc);cv.height=Math.round(v.videoHeight*sc);
@@ -494,19 +692,26 @@ async function takePhoto(){
     const blob=await new Promise(r=>cv.toBlob(r,"image/jpeg",.88));
     const tc=document.createElement("canvas"),s=Math.min(1,560/cv.width);
     tc.width=Math.round(cv.width*s);tc.height=Math.round(cv.height*s);tc.getContext("2d").drawImage(cv,0,0,tc.width,tc.height);
-    const rec={t:Date.now(),blob,thumb:tc.toDataURL("image/jpeg",.6),status:"new",po:"",item:"",qty:"",dc:"",raw:"",tokens:[]};
+    const rec={t:Date.now(),blob,thumb:tc.toDataURL("image/jpeg",.6),status:"new",po:"",item:"",qty:"",dc:"",raw:"",tokens:[],sig:sigFromCanvas(cv)};
     rec.id=await dbPut(rec);PH.push(rec);renderBoxes();
     bstatus(`已拍 ${PH.length} 張,待辨識 ${pendingCount()} 張`);
+    LASTSHOT=Date.now();BUSY=false;released=true;   // 存檔完成就放開快門,品質檢查在背景做,不擋下一張
+    const j=await checkShot(cv,rec);try{await dbPut(rec)}catch(e){}
+    await checkDup(rec);afterShot(rec,j);
   }catch(e){bstatus("拍照失敗:"+(e.message||e));freezeOff()}
-  BUSY=false;
+  if(!released)BUSY=false;
 }
 async function ocrPhoto(rec){
   const bmp=await createImageBitmap(rec.blob);
   const cv=document.createElement("canvas");cv.width=bmp.width;cv.height=bmp.height;cv.getContext("2d").drawImage(bmp,0,0);
   const hits=await bandScanBoxes(cv),codes=hits.map(x=>x.text);
   const w=await getOCR();
-  const r=await w.recognize(cv,{},{blocks:true});
-  const res=parseLabel(r.data.words||[],codes,r.data.text||"");
+  const sc=Math.min(1,1700/Math.max(cv.width,cv.height));
+  let oc=cv;
+  if(sc<1){oc=document.createElement("canvas");oc.width=Math.round(cv.width*sc);oc.height=Math.round(cv.height*sc);oc.getContext("2d").drawImage(cv,0,0,oc.width,oc.height)}
+  const r=await w.recognize(oc,{},{blocks:true});
+  const words=(r.data.words||[]).map(x=>sc<1?Object.assign({},x,{bbox:{x0:x.bbox.x0/sc,y0:x.bbox.y0/sc,x1:x.bbox.x1/sc,y1:x.bbox.y1/sc}}):x);
+  const res=parseLabel(words,codes,r.data.text||"",hits);
   res.hits=hits;res.W=cv.width;res.H=cv.height;
   return res;
 }
@@ -517,7 +722,7 @@ async function recognizeOne(rec){
 }
 async function recognizeAll(){
   if(BUSY)return;
-  const todo=PH.filter(isNew);
+  const todo=PH.filter(x=>isNew(x)&&!x._queued);
   if(!todo.length){toast("沒有待辨識的照片");return}
   BUSY=true;$("btnRecAll").disabled=true;$("btnShot").disabled=true;
   let ok=0,fail=0;
@@ -528,6 +733,7 @@ async function recognizeAll(){
       try{await recognizeOne(todo[i]);ok++}catch(e){fail++;todo[i].err=String(e.message||e)}
       renderBoxes();
     }
+    todo.filter(x=>isAbnormal(x)||x.err).forEach(notifyAbnormal);
     const need=todo.filter(needsCheck).length;
     bstatus(`辨識完成:成功 ${ok} 張`+(fail?`、失敗 ${fail} 張(可再按「辨識」重試)`:"")+(need?`;其中 ${need} 張有欄位沒辨識到(紅色),請按「改」核對`:""));
   }catch(e){bstatus("辨識失敗:"+(e.message||e))}
@@ -585,11 +791,91 @@ function renderReview(){
 }
 const toQty=q=>{const n=parseInt(String(q).replace(/,/g,""),10);return isNaN(n)?null:n};
 function cell(tr,text,cls){const td=document.createElement("td");td.textContent=text;if(cls)td.className=cls;tr.appendChild(td);return td}
+// ---- 匯出 Excel(.xlsx):不靠外部元件,自己打包 zip(不壓縮)----
+const CRCT=(()=>{const t=[];for(let n=0;n<256;n++){let c=n;for(let k=0;k<8;k++)c=c&1?0xEDB88320^(c>>>1):c>>>1;t[n]=c>>>0}return t})();
+function crc32(b){let c=0xFFFFFFFF;for(let i=0;i<b.length;i++)c=CRCT[(c^b[i])&255]^(c>>>8);return(c^0xFFFFFFFF)>>>0}
+function zipStore(files){   // files:[{name,data(Uint8Array)}]
+  const enc=new TextEncoder(),parts=[],cd=[];let off=0;
+  const u16=n=>[n&255,(n>>8)&255],u32=n=>[n&255,(n>>8)&255,(n>>16)&255,(n>>>24)&255];
+  files.forEach(f=>{
+    const nm=enc.encode(f.name),crc=crc32(f.data),sz=f.data.length;
+    const lh=new Uint8Array([0x50,0x4b,3,4,20,0,0,8,0,0,0,0,33,0,...u32(crc),...u32(sz),...u32(sz),...u16(nm.length),0,0]);
+    parts.push(lh,nm,f.data);
+    cd.push(new Uint8Array([0x50,0x4b,1,2,20,0,20,0,0,8,0,0,0,0,33,0,...u32(crc),...u32(sz),...u32(sz),...u16(nm.length),0,0,0,0,0,0,0,0,0,0,0,0,...u32(off)]),nm);
+    off+=lh.length+nm.length+sz;
+  });
+  const cdSize=cd.reduce((a,x)=>a+x.length,0);
+  const end=new Uint8Array([0x50,0x4b,5,6,0,0,0,0,...u16(files.length),...u16(files.length),...u32(cdSize),...u32(off),0,0]);
+  const all=[...parts,...cd,end],out=new Uint8Array(all.reduce((a,x)=>a+x.length,0));
+  let p=0;all.forEach(x=>{out.set(x,p);p+=x.length});return out;
+}
+const xmlEsc=t=>String(t).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c])).replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g,"");
+const colName=i=>String.fromCharCode(65+i);
+function sheetXml(rows,widths){   // rows:[[cell...]] cell=字串/數字/{v,b:true}
+  let x='<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetViews><sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews><cols>'
+   +widths.map((w,i)=>`<col min="${i+1}" max="${i+1}" width="${w}" customWidth="1"/>`).join("")+"</cols><sheetData>";
+  rows.forEach((r,ri)=>{
+    x+=`<row r="${ri+1}">`;
+    r.forEach((c,ci)=>{
+      if(c===null||c===undefined||c==="")return;
+      const o=typeof c==="object"?c:{v:c},ref=colName(ci)+(ri+1),st=o.b?' s="1"':"";
+      if(typeof o.v==="number")x+=`<c r="${ref}"${st}><v>${o.v}</v></c>`;
+      else x+=`<c r="${ref}"${st} t="inlineStr"><is><t xml:space="preserve">${xmlEsc(o.v)}</t></is></c>`;
+    });
+    x+="</row>";
+  });
+  return x+"</sheetData></worksheet>";
+}
+function buildXlsx(sheets){   // sheets:[{name,rows,widths}]
+  const enc=new TextEncoder(),F=(name,str)=>({name,data:enc.encode(str)});
+  const H='<?xml version="1.0" encoding="UTF-8" standalone="yes"?>';
+  const files=[
+    F("[Content_Types].xml",H+'<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>'+sheets.map((_,i)=>`<Override PartName="/xl/worksheets/sheet${i+1}.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>`).join("")+"</Types>"),
+    F("_rels/.rels",H+'<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>'),
+    F("xl/workbook.xml",H+'<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets>'+sheets.map((sh,i)=>`<sheet name="${xmlEsc(sh.name)}" sheetId="${i+1}" r:id="rId${i+1}"/>`).join("")+"</sheets></workbook>"),
+    F("xl/_rels/workbook.xml.rels",H+'<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'+sheets.map((_,i)=>`<Relationship Id="rId${i+1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet${i+1}.xml"/>`).join("")+`<Relationship Id="rId${sheets.length+1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>`),
+    F("xl/styles.xml",H+'<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><fonts count="2"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><name val="Calibri"/></font></fonts><fills count="2"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill></fills><borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="2"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/><xf numFmtId="0" fontId="1" fillId="0" borderId="0" xfId="0" applyFont="1"/></cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>'),
+    ...sheets.map((sh,i)=>F(`xl/worksheets/sheet${i+1}.xml`,sheetXml(sh.rows,sh.widths)))
+  ];
+  return zipStore(files);
+}
+function exportRows(){
+  const hd=a=>a.map(v=>({v,b:true})),done=PH.filter(p=>!isNew(p));
+  const qn=q=>{const n=toQty(q);return n===null?(q||""):n};
+  const sumQ=a=>a.reduce((t,b)=>t+(toQty(b.qty)||0),0);
+  const detail=[hd(["#","PO","Item","QTY","D/C","狀態"])];
+  PH.forEach((b,i)=>detail.push([i+1,b.po||"",b.item||"",isNew(b)?"":qn(b.qty),b.dc||"",(isNew(b)?(b.err?"失敗":"待辨識"):needsCheck(b)?"需核對":"已辨識")+(isDup(b)?"(疑似重複)":"")]));
+  detail.push([{v:"合計",b:true},"","",{v:sumQ(done),b:true},{v:done.length+" 箱",b:true},""]);
+  const g={},k1=b=>[b.po,b.item,b.dc].join("\u0001");
+  done.forEach(b=>{const o=g[k1(b)]||(g[k1(b)]={po:b.po,item:b.item,dc:b.dc,n:0,q:0});o.n++;o.q+=toQty(b.qty)||0});
+  const sum=[hd(["PO","Item","D/C","箱數","總數量"])];
+  Object.values(g).sort((a,b)=>(a.po+a.item+a.dc).localeCompare(b.po+b.item+b.dc)).forEach(o=>sum.push([o.po||"",o.item||"",o.dc||"",o.n,o.q]));
+  sum.push([{v:"合計",b:true},"","",{v:done.length,b:true},{v:sumQ(done),b:true}]);
+  const d={};done.forEach(b=>{const k=b.dc||"(空白)",o=d[k]||(d[k]={n:0,q:0});o.n++;o.q+=toQty(b.qty)||0});
+  const byDc=[hd(["D/C","箱數","總數量"])];
+  Object.keys(d).sort().forEach(k=>byDc.push([k,d[k].n,d[k].q]));
+  byDc.push([{v:"合計",b:true},{v:done.length,b:true},{v:sumQ(done),b:true}]);
+  return [{name:"明細",rows:detail,widths:[6,18,18,12,10,10]},{name:"彙總(PO+Item+DC)",rows:sum,widths:[18,18,10,8,12]},{name:"依DC",rows:byDc,widths:[12,8,12]}];
+}
+function exportXlsx(){
+  if(!PH.length){toast("還沒有資料可匯出");return}
+  if(pendingCount()&&!confirm("還有 "+pendingCount()+" 張待辨識,未辨識的不會計入彙總。仍要匯出?"))return;
+  const bytes=buildXlsx(exportRows()),d=new Date(),z=n=>String(n).padStart(2,"0");
+  const name=`外箱彙整_${d.getFullYear()}${z(d.getMonth()+1)}${z(d.getDate())}_${z(d.getHours())}${z(d.getMinutes())}.xlsx`;
+  const mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
+  let bin="";for(let i=0;i<bytes.length;i+=8192)bin+=String.fromCharCode.apply(null,bytes.subarray(i,i+8192));
+  if(window.Android&&window.Android.saveFile){window.Android.saveFile(name,btoa(bin),mime);return}
+  const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([bytes],{type:mime}));a.download=name;
+  document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},1500);
+  toast("已匯出:"+name);
+}
 function renderBoxes(){
   $("bvList").classList.toggle("on",BVIEW==="list");$("bvSum").classList.toggle("on",BVIEW==="sum");$("bvDc").classList.toggle("on",BVIEW==="dc");
   const done=PH.filter(p=>!isNew(p)),pend=pendingCount();
   let total=0,bad=0;done.forEach(b=>{const q=toQty(b.qty);if(q===null)bad++;else total+=q});
   $("boxTotal").textContent=PH.length?`總計:${done.length} 箱,總數量 ${total.toLocaleString()}`+(pend?`(另有 ${pend} 張待辨識,尚未計入)`:"")+(bad?`(有 ${bad} 箱數量空白或不是數字)`:""):"尚無資料,先按「拍照存檔」";
+  const nd=PH.filter(isDup).length,ds=$("dupSum");
+  ds.style.display=nd?"block":"none";ds.textContent=nd?"⚠ 有 "+nd+" 張疑似重複,請在清單按「比對」確認(重複的箱子會讓總數量算多)":"";
   const wrap=$("boxList");wrap.innerHTML="";if(!PH.length)return;
   const tbl=document.createElement("table");tbl.className="bt";
   const head=document.createElement("tr");
@@ -604,9 +890,10 @@ function renderBoxes(){
       tr.appendChild(ti);
       const n=isNew(b);
       cell(tr,b.po,!n&&!b.po?"bad":"");cell(tr,b.item,!n&&!b.item?"bad":"");cell(tr,b.qty,!n&&toQty(b.qty)===null?"bad":"");cell(tr,b.dc,!n&&!b.dc?"bad":"");
-      cell(tr,n?(b.err?"失敗":"待辨識"):needsCheck(b)?"需核對":"已辨識",n?"":needsCheck(b)?"bad":"");
+      const dp=isDup(b);cell(tr,(n?(b.err?"失敗":"待辨識"):needsCheck(b)?"需核對":"已辨識")+(dp?"\n⚠ 重複?":""),dp?"bad":n?"":needsCheck(b)?"bad":"");
       const td=document.createElement("td");
       const acts=[];
+      if(dp)acts.push(["比對",()=>openDup(b)]);
       if(n)acts.push(["辨識",async()=>{if(BUSY)return;BUSY=true;bstatus("辨識中…");try{await getOCR();await recognizeOne(b);bstatus("辨識完成")}catch(e){b.err=String(e.message||e);bstatus("辨識失敗:"+b.err)}BUSY=false;renderBoxes()}]);
       acts.push(["改",()=>openReview(b)]);
       if(!n)acts.push(["填TMS",()=>fillRow(b)]);
@@ -644,6 +931,9 @@ function fillRow(b){
 $("imgClose").onclick=()=>{$("imgDlg").close();if(IMGURL){URL.revokeObjectURL(IMGURL);IMGURL=null}};
 $("tabOne").onclick=()=>setMode("one");
 $("tabBox").onclick=()=>setMode("box");
+$("optAuto").checked=!!store.get("autoRec",false);$("optAuto").onchange=()=>store.set("autoRec",$("optAuto").checked);
+$("optDup").checked=store.get("dupWarn",false);$("optDup").onchange=()=>{store.set("dupWarn",$("optDup").checked);renderBoxes()};
+$("btnXlsx").onclick=exportXlsx;
 $("btnShot").onclick=()=>takePhoto();
 // 相機旁的「拍照」按鈕:外箱模式=拍照存檔;單筆模式=定格後辨識條碼
 $("btnSnap").onclick=async()=>{
@@ -658,9 +948,9 @@ $("btnSnap").onclick=async()=>{
     if(navigator.vibrate)navigator.vibrate(40);
     freezeOn(cv.toDataURL("image/jpeg",.6),"辨識中…");
     const r=await bandScanBoxes(cv);
-    if(!r.length)toast("照片中找不到條碼,請靠近一點再拍");
     r.forEach(b=>onCode(b.text));
-    setTimeout(freezeOff,700);
+    showShotMsg(judgeShot(photoQuality(cv),r.length),null);
+    setTimeout(freezeOff,900);
   }catch(e){toast("拍照辨識失敗:"+(e.message||e));freezeOff()}
   BUSY=false;
 };

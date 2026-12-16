@@ -3,10 +3,15 @@ package com.tms.scanner;
 import android.Manifest;
 import android.app.Activity;
 import android.app.AlertDialog;
+import android.content.ContentValues;
 import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
 import android.os.Build;
+import android.net.Uri;
 import android.os.Bundle;
+import android.os.Environment;
+import android.provider.MediaStore;
+import android.util.Base64;
 import android.view.View;
 import android.view.ViewGroup;
 import android.webkit.CookieManager;
@@ -28,6 +33,9 @@ import android.widget.Toast;
 import androidx.webkit.WebViewAssetLoader;
 
 import java.io.ByteArrayOutputStream;
+import java.io.File;
+import java.io.FileOutputStream;
+import java.io.OutputStream;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 
@@ -278,6 +286,40 @@ public class MainActivity extends Activity {
                     if (!showTms()) return;
                     tms.evaluateJavascript(fillerJs + "\n;window.__tmsFill(" + json + ");", null);
                 }
+            });
+        }
+
+        /** 匯出檔案(Excel)到「下載」資料夾。 */
+        @JavascriptInterface
+        public void saveFile(final String name, final String base64, final String mime) {
+            String msg;
+            try {
+                byte[] data = Base64.decode(base64, Base64.DEFAULT);
+                String where;
+                if (Build.VERSION.SDK_INT >= 29) {
+                    ContentValues v = new ContentValues();
+                    v.put(MediaStore.Downloads.DISPLAY_NAME, name);
+                    v.put(MediaStore.Downloads.MIME_TYPE, mime);
+                    v.put(MediaStore.Downloads.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS);
+                    Uri u = getContentResolver().insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, v);
+                    OutputStream o = getContentResolver().openOutputStream(u);
+                    o.write(data);
+                    o.close();
+                    where = "「下載」資料夾";
+                } else {
+                    File f = new File(getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS), name);
+                    FileOutputStream o = new FileOutputStream(f);
+                    o.write(data);
+                    o.close();
+                    where = f.getAbsolutePath();
+                }
+                msg = "已匯出:" + name + "\n位置:" + where;
+            } catch (Exception e) {
+                msg = "匯出失敗:" + e.getMessage();
+            }
+            final String m = msg;
+            runOnUiThread(new Runnable() {
+                @Override public void run() { Toast.makeText(MainActivity.this, m, Toast.LENGTH_LONG).show(); }
             });
         }
     }
