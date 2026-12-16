@@ -386,11 +386,11 @@ async function getOCR(){
   OW=w;return w;
 }
 // 把整張照片切成多條橫帶,各自找條碼(一張標籤常有多條)
-async function bandScanBoxes(cv){
+async function bandScanBoxes(cv,onProg){
   const found=new Map(),W=cv.width,H=cv.height;
   try{
     const Z=window.ZXing,reader=zxReader();
-    const bh=Math.round(H*.12),step=Math.round(H*.04);
+    const bh=Math.round(H*.12),step=Math.round(H*.06);
     const tmp=document.createElement("canvas"),tc=tmp.getContext("2d",{willReadFrequently:true});
     for(let y=0;y<H-20;y+=step){
       const hh=Math.min(bh,H-y);if(hh<40)break;
@@ -404,6 +404,7 @@ async function bandScanBoxes(cv){
           found.set(t,o);
         }
       }catch(e){}
+      if(onProg)onProg(Math.min(1,(y+step)/H));
       await new Promise(r=>setTimeout(r,0));
     }
   }catch(e){}
@@ -569,7 +570,7 @@ async function checkShot(cv,rec){
   const nCodes=hits.length;
   const j=judgeShot(photoQuality(cv),nCodes);
   j.codes=hits.map(h=>h.text);
-  if(rec){rec.q=j.ok?"ok":"bad";rec.codes=j.codes}
+  if(rec){rec.q=j.ok?"ok":"bad";rec.codes=j.codes;rec.pre={hits,W:cv.width,H:cv.height}}   // 辨識時直接用,不重掃
   showShotMsg(j,rec?async()=>{try{await dbDel(rec.id)}catch(e){}PH=PH.filter(x=>x!==rec);renderBoxes();bstatus("已刪除,共 "+PH.length+" 張")}:null);
   return j;
 }
@@ -704,9 +705,18 @@ async function takePhoto(){
 async function ocrPhoto(rec){
   const bmp=await createImageBitmap(rec.blob);
   const cv=document.createElement("canvas");cv.width=bmp.width;cv.height=bmp.height;cv.getContext("2d").drawImage(bmp,0,0);
-  const hits=await bandScanBoxes(cv),codes=hits.map(x=>x.text);
+  let hits;
+  if(rec.pre&&rec.pre.W===cv.width&&rec.pre.H===cv.height)hits=rec.pre.hits;   // 拍照時已掃過
+  else{bstatus("讀取條碼中…");hits=await bandScanBoxes(cv,f=>bstatus("讀取條碼中 "+Math.round(f*100)+"%"))}
+  rec.pre=null;
+  const codes=hits.map(x=>x.text);
+  const quick=parseLabel([],codes,"",hits);
+  if(quick.vals.po&&quick.vals.item&&quick.vals.qty&&quick.vals.dc){   // 條碼已湊齊四個欄位,不必再跑文字辨識
+    quick.hits=hits;quick.W=cv.width;quick.H=cv.height;quick.raw="(由條碼辨識)";return quick;
+  }
+  bstatus("文字辨識中…");
   const w=await getOCR();
-  const sc=Math.min(1,1700/Math.max(cv.width,cv.height));
+  const sc=Math.min(1,1300/Math.max(cv.width,cv.height));
   let oc=cv;
   if(sc<1){oc=document.createElement("canvas");oc.width=Math.round(cv.width*sc);oc.height=Math.round(cv.height*sc);oc.getContext("2d").drawImage(cv,0,0,oc.width,oc.height)}
   const r=await w.recognize(oc,{},{blocks:true});
