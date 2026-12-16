@@ -127,6 +127,7 @@ table.bt tr.sum td{background:#e8f5e9;font-weight:700;border-top:2px solid #2e7d
 <dialog id="imgDlg"><div style="position:relative"><img id="imgBig" alt="" style="display:block"><div id="imgOv" class="pov"></div></div><div class="row"><button class="btn sec" id="imgClose">關閉</button></div></dialog>
 <dialog id="dlg">
   <h3>設定</h3>
+  <p style="margin:6px 0"><b>廠商格式:</b><select id="vendSel" style="font-size:17px;padding:6px"><option value="auto">自動</option><option value="zc">志超</option><option value="xq">欣強</option></select> <small>(選了廠商,就依該廠商標籤的版面讀取欄位)</small></p>
   <label><input type="checkbox" id="optPrefix"> 使用標籤前綴自動分欄(P/N→Item、P/O→PO、D/C→D/C、QTY 或 數量→QTY)</label>
   <p><small>前綴規則(JSON,格式 {"前綴":"欄位"}):</small></p>
   <textarea id="rules"></textarea>
@@ -210,6 +211,34 @@ function showHit(b){
   const lb=document.createElement("b");lb.textContent="#"+hitIdx(b.rawValue)+" "+b.rawValue;el.appendChild(lb);
   const hs=$("hits");hs.innerHTML="";hs.appendChild(el);
   clearTimeout(showHit.t);showHit.t=setTimeout(()=>{hs.innerHTML=""},900);
+}
+// 選了廠商:同一個畫面裡的條碼,依該廠商標籤的版面分欄(PO、Item 看長相;數字條碼由上到下 = QTY、D/C)
+function vendorLive(list){
+  const V=VENDORS[VENDOR],order=(V&&V.numOrder)||["qty","dc"];
+  const yOf=b=>{const bb=b.boundingBox||b.box;return bb?(bb.y!==undefined?bb.y:bb.top||0):0};
+  const nums=[],now=Date.now();let last=null;
+  list.forEach(b=>{
+    const v=String(b.rawValue||b.text||"").trim();if(!v)return;
+    if(PO_STRICT.test(v)||/^K\d{5}$/i.test(v)){setVendorVal("po",v.replace(/^[1I]P/i,"TP"));last=b}
+    else if(ITEM_STRICT.test(v)){setVendorVal("item",v);last=b}
+    else if(/^\d{1,7}$/.test(v)){nums.push({v,y:yOf(b),b})}
+  });
+  nums.sort((a,b)=>a.y-b.y);
+  if(nums.length>=2){nums.slice(0,order.length).forEach((n,i)=>{setVendorVal(order[i],n.v);last=n.b})}
+  else if(nums.length===1){
+    const n=nums[0];
+    if(S.active==="qty"||S.active==="dc"){setVendorVal(S.active,n.v);S.active=nextEmpty(S.active);last=n.b}
+    else if(now-(vendorLive.w||0)>2500){vendorLive.w=now;toast("只看到一個數字條碼,請先點 QTY 或 D/C 再掃,或讓兩個數字條碼一起入鏡")}
+  }
+  if(last)showHit(last);
+  renderFields();renderChips();
+}
+function setVendorVal(k,v){
+  const nv=clean(k,v);if(S.vals[k]===nv)return;
+  S.vals[k]=nv;if(!S.chips.includes(v))S.chips.push(v);
+  if(navigator.vibrate)navigator.vibrate(60);
+  toast(FIELDS.find(f=>f.k===k).n+":"+nv);
+  if(S.active===k)S.active=nextEmpty(k);
 }
 function onCode(raw){
   const v=String(raw).trim();if(!v)return;
@@ -341,7 +370,7 @@ async function startCam(){
     let busy=false;
     S.timer=setInterval(async()=>{
       if(busy||v.readyState<2||MODE==="box")return;busy=true;
-      try{const r=await d.detect(v);r.forEach(b=>{onCode(b.rawValue);showHit(b)})}catch(e){}
+      try{const r=await d.detect(v);if(VENDOR!=="auto"&&r.length)vendorLive(r);else r.forEach(b=>{onCode(b.rawValue);showHit(b)})}catch(e){}
       busy=false;
     },180);
   }catch(e){msg.style.display="flex";msg.textContent=e.message||String(e)}
@@ -780,16 +809,17 @@ const VRE={   // 兩家共用的寫法(含文字辨識常見的讀歪:P/O→PIO�
   dc:/(?:DATE\s*CODE|D\s*[\/I|l]\s*C|PIC|DIC)\s*[:：.]?\s*\[?(\d{4})/i};
 const VENDORS={
   auto:{n:"自動",hint:""},
-  zc:{n:"志超",hint:"志超格式:P/N: → PO: → QTY: → Date Code:(PO 在 P/N 下方)",re:VRE},
-  xq:{n:"欣強",hint:"欣強格式:P/N: → P/O: → QTY: → D/C:(不要抓下方的 數量(PCS)、周期)",re:VRE}
+  zc:{n:"志超",hint:"志超格式:P/N: → PO: → QTY: → Date Code:(PO 在 P/N 下方)",re:VRE,numOrder:["qty","dc"]},
+  xq:{n:"欣強",hint:"欣強格式:P/N: → P/O: → QTY: → D/C:(不要抓下方的 數量(PCS)、周期)",re:VRE,numOrder:["qty","dc"]}
 };
 let VENDOR=store.get("vendor","auto");if(!VENDORS[VENDOR])VENDOR="auto";
 function setVendor(v){
-  VENDOR=VENDORS[v]?v:"auto";store.set("vendor",VENDOR);
+  VENDOR=VENDORS[v]?v:"auto";if($("vendSel"))$("vendSel").value=VENDOR;store.set("vendor",VENDOR);
   document.querySelectorAll("#vendRow button").forEach(b=>b.classList.toggle("on",b.dataset.v===VENDOR));
   $("vendHint").textContent=VENDORS[VENDOR].hint||"";
 }
 document.querySelectorAll("#vendRow button").forEach(b=>b.onclick=()=>setVendor(b.dataset.v));
+$("vendSel").onchange=()=>setVendor($("vendSel").value);
 setVendor(VENDOR);
 function vendorText(text,V,vals,override){   // 用廠商固定寫法從整段文字補欄位;回傳補到的欄位
   const got=[];
