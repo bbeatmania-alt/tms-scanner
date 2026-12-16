@@ -107,6 +107,7 @@ table.bt tr.sum td{background:#e8f5e9;font-weight:700;border-top:2px solid #2e7d
   <h3>外箱彙整:先連續拍照存檔,再一次辨識 PO / Item / QTY / D/C</h3>
   <div class="row"><button class="btn ok" id="btnShot">拍照存檔</button><button class="btn" id="btnRecAll">全部辨識</button></div>
   <label class="opt" style="display:block;margin:8px 0;font-size:17px"><input type="checkbox" id="optDup" style="width:22px;height:22px;vertical-align:middle"> 拍到相同標籤時提醒(疑似重複)</label>
+  <label class="opt" style="display:block;margin:8px 0;font-size:17px"><input type="checkbox" id="optOcr" style="width:22px;height:22px;vertical-align:middle"> 只用文字辨識(OCR,不掃條碼;條碼讀不到時使用)</label>
   <label class="opt" style="display:block;margin:8px 0;font-size:17px"><input type="checkbox" id="optAuto" style="width:22px;height:22px;vertical-align:middle"> 拍一張辨識一張(拍完自動辨識,可繼續拍下一張)</label>
   <div id="boxStatus"></div>
   </section>
@@ -599,6 +600,17 @@ function showShotMsg(j,onDel){
 }
 async function checkShot(cv,rec){
   let hits=[];
+  if($("optOcr").checked){   // 文字辨識模式:不掃條碼,只檢查亮度與清晰度
+    const q=photoQuality(cv);let j;
+    if(q.mean<45)j={ok:false,msg:"✗ 太暗,請補光後重拍"};
+    else if(q.mean>248)j={ok:false,msg:"✗ 過亮/反光,請換個角度重拍"};
+    else if(q.sharp<40)j={ok:false,msg:"✗ 畫面模糊,請對焦後重拍"};
+    else j={ok:true,msg:"✓ 清楚,待文字辨識"};
+    j.codes=[];
+    if(rec){rec.q=j.ok?"ok":"bad";rec.codes=[];rec.pre={hits:[],W:cv.width,H:cv.height}}
+    showShotMsg(j,rec?async()=>{try{await dbDel(rec.id)}catch(e){}PH=PH.filter(x=>x!==rec);renderBoxes();bstatus("已刪除,共 "+PH.length+" 張")}:null);
+    return j;
+  }
   try{hits=await bandScanBoxes(cv)}catch(e){}
   const nCodes=hits.length;
   const j=judgeShot(photoQuality(cv),nCodes);
@@ -734,7 +746,7 @@ async function takePhoto(){
     if(seq===SHOTSEQ){   // 沒有拍下一張才更新畫面
       const hs=(rec.pre&&rec.pre.hits)||[];
       showShotHits(hs,cv.width,cv.height);
-      $("freezeMsg").textContent=hs.length?("已拍照 #"+PH.length+" · 讀到 "+hs.length+" 個條碼"):"已拍照 · 沒讀到條碼";
+      $("freezeMsg").textContent=$("optOcr").checked?("已拍照 #"+PH.length):(hs.length?("已拍照 #"+PH.length+" · 讀到 "+hs.length+" 個條碼"):"已拍照 · 沒讀到條碼");
       takePhoto.ft=setTimeout(()=>{if(seq===SHOTSEQ)freezeOff()},hs.length?2500:1200);
     }
     await checkDup(rec);afterShot(rec,j);
@@ -745,7 +757,8 @@ async function ocrPhoto(rec){
   const bmp=await createImageBitmap(rec.blob);
   const cv=document.createElement("canvas");cv.width=bmp.width;cv.height=bmp.height;cv.getContext("2d").drawImage(bmp,0,0);
   let hits;
-  if(rec.pre&&rec.pre.W===cv.width&&rec.pre.H===cv.height)hits=rec.pre.hits;   // 拍照時已掃過
+  if($("optOcr").checked)hits=[];   // 只用文字辨識
+  else if(rec.pre&&rec.pre.W===cv.width&&rec.pre.H===cv.height)hits=rec.pre.hits;   // 拍照時已掃過
   else{bstatus("讀取條碼中…");hits=await bandScanBoxes(cv,f=>bstatus("讀取條碼中 "+Math.round(f*100)+"%"))}
   rec.pre=null;
   const codes=hits.map(x=>x.text);
@@ -980,6 +993,7 @@ function fillRow(b){
 $("imgClose").onclick=()=>{$("imgDlg").close();if(IMGURL){URL.revokeObjectURL(IMGURL);IMGURL=null}};
 $("tabOne").onclick=()=>setMode("one");
 $("tabBox").onclick=()=>setMode("box");
+$("optOcr").checked=!!store.get("ocrOnly",true);$("optOcr").onchange=()=>store.set("ocrOnly",$("optOcr").checked);
 $("optAuto").checked=!!store.get("autoRec",false);$("optAuto").onchange=()=>store.set("autoRec",$("optAuto").checked);
 $("optDup").checked=store.get("dupWarn",false);$("optDup").onchange=()=>{store.set("dupWarn",$("optDup").checked);renderBoxes()};
 $("btnXlsx").onclick=exportXlsx;
