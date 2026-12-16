@@ -75,7 +75,7 @@ table.bt tr.sum td{background:#e8f5e9;font-weight:700;border-top:2px solid #2e7d
 </style>
 </head>
 <body>
-<header><h1>TMS 條碼掃描</h1><div class="tabs"><button class="tab on" id="tabOne">單筆填入</button><button class="tab" id="tabBox">外箱彙整</button><button id="btnSet">設定</button></div></header>
+<header><h1>TMS 條碼掃描 <small id="ver" style="font-size:13px;font-weight:400;opacity:.85"></small></h1><div class="tabs"><button class="tab on" id="tabOne">單筆填入</button><button class="tab" id="tabBox">外箱彙整</button><button id="btnSet">設定</button></div></header>
 <main>
   <section class="card">
     <div id="camWrap"><video id="v" playsinline muted></video><div id="hits"></div><img id="freeze" alt=""><div id="freezeMsg"></div><div id="shotMsg"></div><div id="aim"><i class="hd" data-c="nw"></i><i class="hd" data-c="ne"></i><i class="hd" data-c="sw"></i><i class="hd" data-c="se"></i></div><div id="camMsg">點「開啟相機」開始掃描</div></div>
@@ -974,7 +974,7 @@ $("rSave").onclick=()=>{
 };
 
 renderFields();renderChips();applyAim();renderBoxes();
-if(window.Android){$("btnCopy").textContent="填入 TMS";$("file").parentNode.style.display="none"}
+if(window.Android){try{$("ver").textContent="v"+(window.Android.version?window.Android.version():"")+" · 1216"}catch(e){}$("btnCopy").textContent="填入 TMS";$("file").parentNode.style.display="none"}
 else if("serviceWorker" in navigator&&window.isSecureContext)navigator.serviceWorker.register("sw.js").catch(()=>{});
 </script>
 </body>

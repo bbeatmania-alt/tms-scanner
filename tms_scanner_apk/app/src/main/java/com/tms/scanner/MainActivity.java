@@ -100,6 +100,7 @@ public class MainActivity extends Activity {
         if (!hasCam() && Build.VERSION.SDK_INT >= 23) {
             requestPermissions(new String[]{Manifest.permission.CAMERA}, REQ_CAM);
         }
+        scanner.clearCache(true);
         scanner.loadUrl(HOME);
     }
 
@@ -199,6 +200,7 @@ public class MainActivity extends Activity {
         s.setMediaPlaybackRequiresUserGesture(false);
         s.setAllowFileAccess(false);
         s.setAllowContentAccess(false);
+        s.setCacheMode(WebSettings.LOAD_NO_CACHE);
         final WebViewAssetLoader loader = new WebViewAssetLoader.Builder()
                 .addPathHandler("/assets/", new WebViewAssetLoader.AssetsPathHandler(this))
                 .build();
@@ -287,6 +289,16 @@ public class MainActivity extends Activity {
                     tms.evaluateJavascript(fillerJs + "\n;window.__tmsFill(" + json + ");", null);
                 }
             });
+        }
+
+        /** 回傳 App 版本(顯示在標題,方便確認是不是最新版)。 */
+        @JavascriptInterface
+        public String version() {
+            try {
+                return getPackageManager().getPackageInfo(getPackageName(), 0).versionName;
+            } catch (Exception e) {
+                return "";
+            }
         }
 
         /** 匯出檔案(Excel)到「下載」資料夾。 */
