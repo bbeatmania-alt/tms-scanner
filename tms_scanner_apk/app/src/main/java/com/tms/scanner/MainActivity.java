@@ -301,6 +301,15 @@ public class MainActivity extends Activity {
             }
         }
 
+        /** 關閉 App:結束所有畫面並從最近使用清單移除。 */
+        @JavascriptInterface
+        public void exitApp() {
+            runOnUiThread(() -> {
+                try { scanner.stopLoading(); tms.stopLoading(); } catch (Exception ignored) {}
+                finishAndRemoveTask();
+            });
+        }
+
         /** 匯出檔案(Excel)到「下載」資料夾。 */
         @JavascriptInterface
         public void saveFile(final String name, final String base64, final String mime) {

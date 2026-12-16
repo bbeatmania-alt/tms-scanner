@@ -42,7 +42,9 @@ h3{margin:4px 0 8px;font-size:16px;color:#455a64}
 dialog{border:0;border-radius:14px;padding:16px;width:min(560px,94vw)}
 dialog textarea{width:100%;height:210px;font-family:monospace;font-size:14px}
 small{color:#607d8b}
-header .tabs{display:flex;gap:8px}
+header .tabs{display:flex;gap:8px;align-items:center}
+#btnQuit{background:#d32f2f!important;font-weight:700;margin-left:10px}
+#quit{display:none;position:fixed;inset:0;z-index:30;background:rgba(0,0,0,.55);align-items:center;justify-content:center}#quit.on{display:flex}#quit .box{background:#fff;border-radius:14px;width:min(420px,90vw);padding:22px;text-align:center}#quit h3{margin:0 0 8px;font-size:21px}#quit p{margin:0 0 18px;color:#555;font-size:16px;line-height:1.5}#quit .row{display:flex;gap:10px}#quit button{flex:1;padding:14px;border:0;border-radius:10px;font-size:18px;font-weight:700}#quitYes{background:#d32f2f;color:#fff}#quitNo{background:#e0e0e0;color:#333}
 header .tab.on{background:#fff;color:#1565c0;font-weight:700}
 body.box #aim,body.box #aimRow{display:none}
 .field.miss input{border-color:#c62828;background:#ffebee}
@@ -63,6 +65,8 @@ table.bt button.del{background:#ffcdd2}
 #camWrap.frozen #aim{display:none}
 #aim::before{content:"ROI";position:absolute;left:0;top:0;background:#ffeb3b;color:#333;font-size:12px;font-weight:700;padding:0 7px;border-radius:0 0 6px 0}
 #hits{position:absolute;inset:0;pointer-events:none;z-index:1}
+#shotHits{position:absolute;inset:0;pointer-events:none;z-index:3;overflow:hidden}
+#shotHits .hit b{font-size:15px;padding:2px 7px}
 .hit{position:absolute;border:3px solid #2196f3;background:rgba(33,150,243,.18);border-radius:4px;box-sizing:border-box}
 .hit b{position:absolute;left:-3px;top:0;transform:translateY(-100%);background:#2196f3;color:#fff;font-size:13px;padding:1px 6px;border-radius:4px 4px 0 0;white-space:nowrap}
 .pov{position:absolute;inset:0;pointer-events:none}
@@ -75,10 +79,11 @@ table.bt tr.sum td{background:#e8f5e9;font-weight:700;border-top:2px solid #2e7d
 </style>
 </head>
 <body>
-<header><h1>TMS 條碼掃描 <small id="ver" style="font-size:13px;font-weight:400;opacity:.85"></small></h1><div class="tabs"><button class="tab on" id="tabOne">單筆填入</button><button class="tab" id="tabBox">外箱彙整</button><button id="btnSet">設定</button></div></header>
+<header><h1>TMS 條碼掃描 <small id="ver" style="font-size:13px;font-weight:400;opacity:.85"></small></h1><div class="tabs"><button class="tab on" id="tabOne">單筆填入</button><button class="tab" id="tabBox">外箱彙整</button><button id="btnSet">設定</button><button id="btnQuit">⏻ 關閉</button></div></header>
+<div id="quit"><div class="box"><h3>要關閉 App 嗎?</h3><p>已拍的照片和辨識結果都會保留,下次開啟還在。</p><div class="row"><button id="quitNo">取消</button><button id="quitYes">關閉 App</button></div></div></div>
 <main>
   <section class="card">
-    <div id="camWrap"><video id="v" playsinline muted></video><div id="hits"></div><img id="freeze" alt=""><div id="freezeMsg"></div><div id="shotMsg"></div><div id="aim"><i class="hd" data-c="nw"></i><i class="hd" data-c="ne"></i><i class="hd" data-c="sw"></i><i class="hd" data-c="se"></i></div><div id="camMsg">點「開啟相機」開始掃描</div></div>
+    <div id="camWrap"><video id="v" playsinline muted></video><div id="hits"></div><img id="freeze" alt=""><div id="freezeMsg"></div><div id="shotHits"></div><div id="shotMsg"></div><div id="aim"><i class="hd" data-c="nw"></i><i class="hd" data-c="ne"></i><i class="hd" data-c="sw"></i><i class="hd" data-c="se"></i></div><div id="camMsg">點「開啟相機」開始掃描</div></div>
     <div id="aimRow"><small>掃描框:</small><button data-p="s">小</button><button data-p="m">中</button><button data-p="l">大</button><button data-p="f">全畫面</button><button data-p="r">重設</button><small>(可拖動框,拖四角圓點調整大小;只辨識框內條碼)</small></div>
     <div class="row">
       <button class="btn" id="btnCam">開啟相機</button>
@@ -98,13 +103,15 @@ table.bt tr.sum td{background:#e8f5e9;font-weight:700;border-top:2px solid #2e7d
     </div>
     <p><small>流程:掃條碼 → 依序填入 Item、PO、D/C、QTY → 按「填入 TMS」,App 會切到 TMS 畫面並自動填好欄位。</small></p>
   </section>
-</main>
-<section class="card" id="boxCard" style="display:none;margin:0 12px 12px">
+  <section class="card" id="boxCtl" style="display:none;align-self:start">
   <h3>外箱彙整:先連續拍照存檔,再一次辨識 PO / Item / QTY / D/C</h3>
   <div class="row"><button class="btn ok" id="btnShot">拍照存檔</button><button class="btn" id="btnRecAll">全部辨識</button></div>
   <label class="opt" style="display:block;margin:8px 0;font-size:17px"><input type="checkbox" id="optDup" style="width:22px;height:22px;vertical-align:middle"> 拍到相同標籤時提醒(疑似重複)</label>
   <label class="opt" style="display:block;margin:8px 0;font-size:17px"><input type="checkbox" id="optAuto" style="width:22px;height:22px;vertical-align:middle"> 拍一張辨識一張(拍完自動辨識,可繼續拍下一張)</label>
   <div id="boxStatus"></div>
+  </section>
+</main>
+<section class="card" id="boxCard" style="display:none;margin:0 12px 12px">
   <div id="review" style="display:none"></div>
   <div class="bv"><button id="bvList" class="on">逐箱明細</button><button id="bvSum">彙總</button><button id="bvDc">依 D/C</button></div>
   <div id="boxWrap"><div id="boxList"></div></div>
@@ -178,6 +185,18 @@ function byPrefix(v){
 }
 const HITIDX={};let HITN=0;
 function hitIdx(v){return HITIDX[v]||(HITIDX[v]=++HITN)}
+// 拍照後在定格畫面上,把這張讀到的每個條碼都框起來,標籤和縮圖上的編號一致:#1 值、#2 值…
+function showShotHits(hits,cw,ch){
+  const wrap=$("camWrap"),W=wrap.clientWidth,H=wrap.clientHeight,box=$("shotHits");box.innerHTML="";
+  if(!W||!cw)return;
+  const sc=Math.max(W/cw,H/ch),ox=(W-cw*sc)/2,oy=(H-ch*sc)/2;
+  hits.forEach((h,i)=>{
+    if(h.x1<=h.x0)return;
+    const el=document.createElement("div");el.className="hit";
+    el.style.left=(ox+h.x0*sc)+"px";el.style.top=(oy+h.y0*sc)+"px";el.style.width=((h.x1-h.x0)*sc)+"px";el.style.height=((h.y1-h.y0)*sc)+"px";
+    const lb=document.createElement("b");lb.textContent="#"+(i+1)+" "+h.text;el.appendChild(lb);box.appendChild(el);
+  });
+}
 function showHit(b){
   const box=b.box||(b.boundingBox?{x:b.boundingBox.x,y:b.boundingBox.y,w:b.boundingBox.width,h:b.boundingBox.height}:null);
   const v=$("v"),wrap=$("camWrap"),W=wrap.clientWidth,H=wrap.clientHeight,vw=v.videoWidth,vh=v.videoHeight;
@@ -318,6 +337,19 @@ function stopCam(){
   if(S.stream){S.stream.getTracks().forEach(t=>t.stop());S.stream=null}
   $("v").srcObject=null;$("camMsg").style.display="flex";$("camMsg").textContent="相機已關閉";$("btnCam").textContent="開啟相機";$("btnTorch").style.display="none";
 }
+// ---- 關閉 App:按「⏻ 關閉」先確認,避免誤觸;確認後關相機並結束程式 ----
+function quitApp(){
+  try{stopCam()}catch(e){}
+  if(window.Android&&Android.exitApp)Android.exitApp();
+  else toast("(網頁版無法關閉,APK 版會直接結束 App)");
+}
+$("btnQuit").onclick=()=>{
+  if(BUSY||RQN>0){ $("quit").querySelector("p").textContent="還有照片正在辨識中,現在關閉會中斷,未辨識的照片下次可再辨識(照片不會遺失)。" }
+  else $("quit").querySelector("p").textContent="已拍的照片和辨識結果都會保留,下次開啟還在。";
+  $("quit").classList.add("on");
+};
+$("quitNo").onclick=()=>$("quit").classList.remove("on");
+$("quitYes").onclick=()=>{$("quit").classList.remove("on");quitApp()};
 $("btnCam").onclick=()=>S.stream?stopCam():startCam();
 $("btnTorch").onclick=async()=>{
   try{S.torch=!S.torch;await S.stream.getVideoTracks()[0].applyConstraints({advanced:[{torch:S.torch}]})}catch(e){toast("此裝置不支援手電筒")}
@@ -352,7 +384,7 @@ const BF=[{k:"po",n:"PO"},{k:"item",n:"Item"},{k:"qty",n:"QTY"},{k:"dc",n:"D/C"}
 let PH=[],REV=null,BVIEW="list",MODE="one",BUSY=false;   // PH=已拍照片(存在 IndexedDB)
 function bstatus(m){$("boxStatus").textContent=m}
 function freezeOn(url,msg){$("freeze").src=url;$("freeze").style.display="block";$("freezeMsg").style.display="block";$("freezeMsg").textContent=msg;$("camWrap").classList.add("frozen")}
-function freezeOff(){$("freeze").style.display="none";$("freeze").removeAttribute("src");$("freezeMsg").style.display="none";$("camWrap").classList.remove("frozen")}
+function freezeOff(){$("shotHits").innerHTML="";$("freeze").style.display="none";$("freeze").removeAttribute("src");$("freezeMsg").style.display="none";$("camWrap").classList.remove("frozen")}
 let IMGURL=null;
 function showImg(u,isBlob,rec){if(IMGURL){URL.revokeObjectURL(IMGURL);IMGURL=null}if(isBlob)IMGURL=u;$("imgBig").src=u;drawBoxes($("imgOv"),rec);$("imgDlg").showModal()}
 function showPhoto(rec){showImg(URL.createObjectURL(rec.blob),true,rec)}
@@ -371,6 +403,7 @@ function setMode(m){
   $("oneCard").style.display=m==="one"?"":"none";
   $("oneChips").style.display=m==="one"?"":"none";
   $("boxCard").style.display=m==="box"?"":"none";
+  $("boxCtl").style.display=m==="box"?"":"none";
   $("tabOne").classList.toggle("on",m==="one");$("tabBox").classList.toggle("on",m==="box");
   if(m==="box"){bstatus("先按上方「開啟相機」,再按「拍照存檔」連續拍照;拍完按「全部辨識」");getOCR().catch(e=>bstatus("文字辨識元件載入失敗:"+e.message))}
 }
@@ -677,7 +710,7 @@ function afterShot(rec,j){
     finally{rec._queued=false;RQN--}
   });
 }
-let LASTSHOT=0;
+let LASTSHOT=0,SHOTSEQ=0;
 async function takePhoto(){
   if(BUSY)return;
   if(Date.now()-LASTSHOT<900){toast("拍太快了,請稍等一下再拍下一張");return}   // 防止手停太久/連點造成同一箱拍兩張
@@ -689,7 +722,7 @@ async function takePhoto(){
     cv.width=Math.round(v.videoWidth*sc);cv.height=Math.round(v.videoHeight*sc);
     cv.getContext("2d").drawImage(v,0,0,cv.width,cv.height);
     if(navigator.vibrate)navigator.vibrate(40);
-    freezeOn(cv.toDataURL("image/jpeg",.6),"已拍照 #"+(PH.length+1));setTimeout(freezeOff,700);   // 短暫定格,像按下快門
+    const seq=++SHOTSEQ;clearTimeout(takePhoto.ft);freezeOn(cv.toDataURL("image/jpeg",.6),"已拍照 #"+(PH.length+1)+" · 讀取條碼中…");   // 定格,等條碼讀完再放開
     const blob=await new Promise(r=>cv.toBlob(r,"image/jpeg",.88));
     const tc=document.createElement("canvas"),s=Math.min(1,560/cv.width);
     tc.width=Math.round(cv.width*s);tc.height=Math.round(cv.height*s);tc.getContext("2d").drawImage(cv,0,0,tc.width,tc.height);
@@ -698,6 +731,12 @@ async function takePhoto(){
     bstatus(`已拍 ${PH.length} 張,待辨識 ${pendingCount()} 張`);
     LASTSHOT=Date.now();BUSY=false;released=true;   // 存檔完成就放開快門,品質檢查在背景做,不擋下一張
     const j=await checkShot(cv,rec);try{await dbPut(rec)}catch(e){}
+    if(seq===SHOTSEQ){   // 沒有拍下一張才更新畫面
+      const hs=(rec.pre&&rec.pre.hits)||[];
+      showShotHits(hs,cv.width,cv.height);
+      $("freezeMsg").textContent=hs.length?("已拍照 #"+PH.length+" · 讀到 "+hs.length+" 個條碼"):"已拍照 · 沒讀到條碼";
+      takePhoto.ft=setTimeout(()=>{if(seq===SHOTSEQ)freezeOff()},hs.length?2500:1200);
+    }
     await checkDup(rec);afterShot(rec,j);
   }catch(e){bstatus("拍照失敗:"+(e.message||e));freezeOff()}
   if(!released)BUSY=false;
