@@ -220,7 +220,19 @@ function onCode(raw){
   if(!S.chips.includes(v))S.chips.push(v);
   const p=byPrefix(v);
   if(p&&FIELDS.some(f=>f.k===p.k)){S.vals[p.k]=clean(p.k,p.v);toast(`${FIELDS.find(f=>f.k===p.k).n}:${S.vals[p.k]}`)}
-  else{S.vals[S.active]=clean(S.active,v);toast(`${FIELDS.find(f=>f.k===S.active).n}:${S.vals[S.active]}`);S.active=nextEmpty(S.active)}
+  else{
+    // 條碼沒有前綴時,先看長相判斷是哪一欄,不再單純塞進黃框的欄位
+    const kind=PO_STRICT.test(v)||/^K\d{5}$/i.test(v)?"po":ITEM_STRICT.test(v)?"item":/^\d{1,7}$/.test(v)?"num":"other";
+    const nm=k=>FIELDS.find(f=>f.k===k).n;
+    if(kind==="po"||kind==="item"){
+      S.vals[kind]=clean(kind,kind==="po"?v.replace(/^[1I]P/i,"TP"):v);toast(`${nm(kind)}:${S.vals[kind]}`);
+      if(S.active===kind)S.active=nextEmpty(S.active);
+    }else if(kind==="num"&&S.active!=="qty"&&S.active!=="dc"){
+      toast("掃到數字 "+v+",但黃框在 "+nm(S.active)+";請先點 QTY 或 D/C 再掃");
+    }else{
+      S.vals[S.active]=clean(S.active,v);toast(`${nm(S.active)}:${S.vals[S.active]}`);S.active=nextEmpty(S.active);
+    }
+  }
   renderFields();renderChips();
 }
 
