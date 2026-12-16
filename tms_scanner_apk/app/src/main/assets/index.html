@@ -414,14 +414,18 @@ function setMode(m){
 // 文字辨識(Tesseract,全部內建、離線)
 let OW=null;
 function loadScript(src){return new Promise((res,rej)=>{const s=document.createElement("script");s.src=src;s.onload=res;s.onerror=()=>rej(new Error("載入失敗 "+src));document.head.appendChild(s)})}
-async function getOCR(){
-  if(OW)return OW;
-  if(!window.Tesseract)await loadScript("tesseract/tesseract.min.js");
-  const abs=p=>new URL(p,location.href).href;
-  const w=await Tesseract.createWorker("eng",1,{workerPath:abs("tesseract/worker.min.js"),corePath:abs("tesseract/core"),langPath:abs("tesseract/lang"),gzip:true,workerBlobURL:false});
-  await w.setParameters({tessedit_pageseg_mode:"11",preserve_interword_spaces:"1"});
-  OW=w;return w;
+let OWP=null;
+function getOCR(){
+  if(!OWP)OWP=(async()=>{
+    if(!window.Tesseract)await loadScript("tesseract/tesseract.min.js");
+    const abs=p=>new URL(p,location.href).href;
+    const w=await Tesseract.createWorker("eng",1,{workerPath:abs("tesseract/worker.min.js"),corePath:abs("tesseract/core"),langPath:abs("tesseract/lang"),gzip:true,workerBlobURL:false});
+    await w.setParameters({tessedit_pageseg_mode:"11",preserve_interword_spaces:"1"});
+    return w;
+  })().catch(e=>{OWP=null;throw e});
+  return OWP;
 }
+setTimeout(()=>{getOCR().catch(()=>{})},1200);   // App 一開就先在背景載入文字辨識引擎,第一張就不用等
 // 把整張照片切成多條橫帶,各自找條碼(一張標籤常有多條)
 async function bandScanBoxes(cv,onProg){
   const found=new Map(),W=cv.width,H=cv.height;
@@ -784,6 +788,7 @@ function vendorText(text,V,vals,override){   // 用廠商固定寫法從整段�
   }
   return got;
 }
+function progressMsg(m){bstatus(m);const f=$("freezeMsg");if(f&&f.style.display!=="none")f.textContent=m}
 async function applyVendor(res,words,cv,w,text){
   const V=VENDORS[VENDOR];if(!V||!V.re)return;
   const got=vendorText(text,V,res.vals);
@@ -795,11 +800,14 @@ async function applyVendor(res,words,cv,w,text){
       const ax=Math.min(...an.map(x=>x.bbox.x0)),ay0=Math.min(...an.map(x=>x.bbox.y0)),ay1=Math.max(...an.map(x=>x.bbox.y1));
       const x0=Math.max(0,ax-lh),y0=Math.max(0,ay0-lh*2),x1=Math.min(cv.width,ax+lh*26),y1=Math.min(cv.height,ay1+lh*4);
       if(x1-x0>40&&y1-y0>20){
-        const z=Math.max(1.5,Math.min(4,1600/(x1-x0))),c=document.createElement("canvas");
+        const z=Math.max(1.3,Math.min(3,1000/(x1-x0))),c=document.createElement("canvas");
         c.width=Math.round((x1-x0)*z);c.height=Math.round((y1-y0)*z);
         c.getContext("2d").drawImage(cv,x0,y0,x1-x0,y1-y0,0,0,c.width,c.height);
         try{
+          progressMsg("文字辨識 2/2(放大欄位區)…");
+          await w.setParameters({tessedit_pageseg_mode:"6"});
           const r=await w.recognize(c,{},{});const t=(r.data&&r.data.text)||"";
+          await w.setParameters({tessedit_pageseg_mode:"11"});
           vendorText(t,V,res.vals,true).forEach(k=>got.push(k+"(放大補掃)"));
         }catch(e){}
       }
@@ -820,9 +828,9 @@ async function ocrPhoto(rec){
   if(quick.vals.po&&quick.vals.item&&quick.vals.qty&&quick.vals.dc){   // 條碼已湊齊四個欄位,不必再跑文字辨識
     quick.hits=hits;quick.W=cv.width;quick.H=cv.height;quick.raw="(由條碼辨識)";return quick;
   }
-  bstatus("文字辨識中…");
+  progressMsg(VENDOR!=="auto"?"文字辨識 1/2…":"文字辨識中…");
   const w=await getOCR();
-  const sc=Math.min(1,1300/Math.max(cv.width,cv.height));
+  const sc=Math.min(1,(VENDOR!=="auto"?900:1100)/Math.max(cv.width,cv.height));
   let oc=cv;
   if(sc<1){oc=document.createElement("canvas");oc.width=Math.round(cv.width*sc);oc.height=Math.round(cv.height*sc);oc.getContext("2d").drawImage(cv,0,0,oc.width,oc.height)}
   const r=await w.recognize(oc,{},{blocks:true});
