@@ -91,6 +91,7 @@ table.bt tr.sum td{background:#e8f5e9;font-weight:700;border-top:2px solid #2e7d
       <button class="btn sec" id="btnTorch" style="display:none">手電筒</button>
       <label class="btn sec" style="text-align:center">拍照辨識<input id="file" type="file" accept="image/*" capture="environment" hidden></label>
     </div>
+    <label class="opt" style="display:block;margin:8px 0;font-size:17px"><input type="checkbox" id="optOcr" style="width:22px;height:22px;vertical-align:middle"> 只用文字辨識(OCR,不掃條碼;條碼讀不到時使用)</label>
     <div id="oneChips"><h3 style="margin-top:14px">本次偵測到的條碼(點一下可填入目前欄位)</h3>
     <div id="chips"></div></div>
   </section>
@@ -107,7 +108,6 @@ table.bt tr.sum td{background:#e8f5e9;font-weight:700;border-top:2px solid #2e7d
   <h3>外箱彙整:先連續拍照存檔,再一次辨識 PO / Item / QTY / D/C</h3>
   <div class="row"><button class="btn ok" id="btnShot">拍照存檔</button><button class="btn" id="btnRecAll">全部辨識</button></div>
   <label class="opt" style="display:block;margin:8px 0;font-size:17px"><input type="checkbox" id="optDup" style="width:22px;height:22px;vertical-align:middle"> 拍到相同標籤時提醒(疑似重複)</label>
-  <label class="opt" style="display:block;margin:8px 0;font-size:17px"><input type="checkbox" id="optOcr" style="width:22px;height:22px;vertical-align:middle"> 只用文字辨識(OCR,不掃條碼;條碼讀不到時使用)</label>
   <label class="opt" style="display:block;margin:8px 0;font-size:17px"><input type="checkbox" id="optAuto" style="width:22px;height:22px;vertical-align:middle"> 拍一張辨識一張(拍完自動辨識,可繼續拍下一張)</label>
   <div id="boxStatus"></div>
   </section>
@@ -357,6 +357,7 @@ $("btnTorch").onclick=async()=>{
 };
 $("file").onchange=async e=>{
   const f=e.target.files[0];if(!f)return;
+  if($("optOcr").checked){try{await ocrFill(f)}catch(err){toast("文字辨識失敗:"+(err.message||err))}e.target.value="";return}
   try{
     const d=await getDetector();const bmp=await createImageBitmap(f);
     const r=await d.detect(bmp);
@@ -999,6 +1000,16 @@ $("optDup").checked=store.get("dupWarn",false);$("optDup").onchange=()=>{store.s
 $("btnXlsx").onclick=exportXlsx;
 $("btnShot").onclick=()=>takePhoto();
 // 相機旁的「拍照」按鈕:外箱模式=拍照存檔;單筆模式=定格後辨識條碼
+// 單筆填入:用文字辨識讀整張標籤,一次填 Item / PO / D/C / QTY
+async function ocrFill(blob,cvForMsg){
+  bstatus("文字辨識中…");
+  const res=await ocrPhoto({blob,pre:null});
+  const names={po:"PO",item:"Item",qty:"QTY",dc:"D/C"},got=[];
+  for(const k of ["item","po","dc","qty"]){const v=(res.vals&&res.vals[k])||"";if(v){S.vals[k]=clean(k,v);got.push(names[k]+":"+S.vals[k])}}
+  S.active=nextEmpty("item");renderFields();renderChips();
+  toast(got.length?("文字辨識:"+got.join("  ")):"文字辨識沒讀到欄位,請靠近、對焦、避開反光再拍");
+  return got.length;
+}
 $("btnSnap").onclick=async()=>{
   if(MODE==="box"){takePhoto();return}
   if(!S.stream){toast("請先按「開啟相機」");return}
@@ -1010,6 +1021,15 @@ $("btnSnap").onclick=async()=>{
     cv.getContext("2d").drawImage(v,0,0,cv.width,cv.height);
     if(navigator.vibrate)navigator.vibrate(40);
     freezeOn(cv.toDataURL("image/jpeg",.6),"辨識中…");
+    if($("optOcr").checked){   // 只用文字辨識
+      const blob=await new Promise(r=>cv.toBlob(r,"image/jpeg",.88));
+      const q=photoQuality(cv);
+      if(q.mean<45){showShotMsg({ok:false,msg:"✗ 太暗,請補光後重拍"},null)}
+      else if(q.mean>248){showShotMsg({ok:false,msg:"✗ 過亮/反光,請換個角度重拍"},null)}
+      else if(q.sharp<40){showShotMsg({ok:false,msg:"✗ 畫面模糊,請對焦後重拍"},null)}
+      else await ocrFill(blob,cv);
+      freezeOff();BUSY=false;return;
+    }
     const r=await bandScanBoxes(cv);
     r.forEach(b=>onCode(b.text));
     showShotMsg(judgeShot(photoQuality(cv),r.length),null);
